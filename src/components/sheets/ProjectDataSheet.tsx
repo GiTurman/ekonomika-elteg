@@ -11,7 +11,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { logActivity } from "@/lib/activityLog";
 import { useEffect, useState } from "react";
 import { listDropdownOptions } from "@/lib/dropdownOptions";
-import { listUsers, type AppUser } from "@/lib/access";
+import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { listTariffRules, findMatchingLiftRule, type TariffRule } from "@/lib/installTariffRules";
 
 const PROJECT_STATUS_ORDER: ProjectStatus[] = ["in_progress", "won", "lost", "stalled"];
@@ -138,7 +138,7 @@ export function ProjectDataSheet() {
   // გამყიდველების სია (sales როლი) — პროექტის "გამყიდველი" ველისთვის
   const [salesUsers, setSalesUsers] = useState<AppUser[]>([]);
   useEffect(() => {
-    listUsers().then((us) => setSalesUsers(us.filter((u) => u.role === "sales"))).catch((e) => console.error("[users] load failed", e));
+    listUsers().then((us) => setSalesUsers(us.filter((u) => isSalesRole(u.role)))).catch((e) => console.error("[users] load failed", e));
   }, []);
 
   // ტარიფის არჩევისას (ან ლიფტისთვის — ავტომატურად, ტვირთამწეობის/სართულების

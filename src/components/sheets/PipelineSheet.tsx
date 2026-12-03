@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useAccessRole } from '@/components/AccessGate';
-import { listUsers } from '@/lib/access';
+import { listUsers, isSalesRole } from '@/lib/access';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, LineChart, Line, ComposedChart
@@ -789,6 +789,8 @@ export function PipelineSheet() {
   const isRep = !isFull && role === 'sales';
   // წაშლა და „წყაროს" მითითება — ფინანსები და კომერცია (მენეჯმენტი)
   const canManage = isFull || role === 'commercial';
+  // ფორმა 505-ში წაშლა: ფინანსები, კომერცია და გაყიდვები-უფროსი (→ სანაგვე)
+  const canDelete = canManage || role === 'sales_head';
   const rawProjects = useMemo(
     () => (isRep ? allProjects.filter((p: any) => managerMatches(p.manager, actorName)) : allProjects),
     [allProjects, isRep, actorName]
@@ -803,7 +805,7 @@ export function PipelineSheet() {
   const [salesUsers, setSalesUsers] = useState<RepRef[]>([]);
   const salesNames = useMemo(() => salesUsers.map((u) => u.name), [salesUsers]);
   useEffect(() => {
-    listUsers().then((us) => setSalesUsers(us.filter((u) => u.role === 'sales').map((u) => ({ id: u.id, name: u.name })))).catch(() => {});
+    listUsers().then((us) => setSalesUsers(us.filter((u) => isSalesRole(u.role)).map((u) => ({ id: u.id, name: u.name })))).catch(() => {});
   }, []);
   // გაყიდვების გეგმები (sales_plans) — წარმომადგენელი ხედავს მხოლოდ საკუთარს
   const [allPlans, setAllPlans] = useState<SalesPlan[]>([]);
@@ -1626,7 +1628,7 @@ export function PipelineSheet() {
                         >
                           <Table className="w-3.5 h-3.5" />
                         </button>
-                        {canManage && <button 
+                        {canDelete && <button 
                           onClick={() => removeRow(proj.id)}
                           className="p-1 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded transition-colors"
                           title="წაშლა"

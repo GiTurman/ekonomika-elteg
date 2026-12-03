@@ -24,9 +24,11 @@ function fmtSize(b: number): string {
   return `${(b / 1024 / 1024).toFixed(2)} MB`;
 }
 
-// სანაგვე — მხოლოდ full როლისთვის (ჩანართიც და სერვერული ფუნქციებიც).
+// სანაგვე — ფინანსები: ყველაფერი (აღდგენა + საბოლოო წაშლა);
+// გაყიდვები-უფროსი: მხოლოდ ეკონომიკები და ფორმა 505, მხოლოდ აღდგენა (ფილტრი სერვერზეა).
 export function TrashSheet() {
   const { isFull, actorName, role } = useAccessRole();
+  const canUse = isFull || role === "sales_head";
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -40,7 +42,7 @@ export function TrashSheet() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { if (isFull) load(); }, [isFull, load]);
+  useEffect(() => { if (canUse) load(); }, [canUse, load]);
 
   const tables = useMemo(() => Array.from(new Set(items.map((i) => i.table_name))).sort(), [items]);
   const shown = useMemo(() => {
@@ -50,7 +52,7 @@ export function TrashSheet() {
       (!s || (i.label || "").toLowerCase().includes(s) || (i.deleted_by || "").toLowerCase().includes(s)));
   }, [items, table, q]);
 
-  if (!isFull) return null;
+  if (!canUse) return null;
 
   const tLabel = (t: string) => TRASH_TABLE_LABEL[t] ?? t;
 
@@ -101,9 +103,11 @@ export function TrashSheet() {
           <Button size="sm" variant="outline" onClick={load} disabled={loading}>
             {loading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />} განახლება
           </Button>
+{isFull && (
           <Button size="sm" variant="destructive" onClick={onPurgeAll} disabled={!items.length || busy !== null}>
             <Trash2 className="h-4 w-4 mr-1" /> სანაგვის გასუფთავება
           </Button>
+          )}
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -151,9 +155,11 @@ export function TrashSheet() {
                     <Button size="sm" variant="outline" className="mr-2" disabled={busy !== null} onClick={() => onRestore(it)}>
                       {busy === it.id ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RotateCcw className="h-4 w-4 mr-1" />} აღდგენა
                     </Button>
+{isFull && (
                     <Button size="icon" variant="ghost" className="h-8 w-8" title="საბოლოო წაშლა" disabled={busy !== null} onClick={() => onPurge(it)}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

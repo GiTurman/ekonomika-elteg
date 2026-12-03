@@ -7,7 +7,7 @@ import { Loader2 } from "lucide-react";
 import { fmtUsd, computedCls, linkedCls, NumberInput } from "./sheet-ui";
 import { useAccessRole } from "@/components/AccessGate";
 import { listArchiveFull, type ArchiveEntryFull } from "@/lib/archive";
-import { listUsers, type AppUser } from "@/lib/access";
+import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { listSalesPlans, setSalesPlan, type SalesPlan, type PlanScope, PLAN_SCOPE_LABEL } from "@/lib/salesPlans";
 import { computeEconomics } from "@/lib/econ-calc";
 import { normalizeAppState } from "@/lib/econ-defaults";
@@ -75,7 +75,7 @@ export function PlanSheet() {
   };
   useEffect(() => { refresh(); }, []);
 
-  const salesUsers = useMemo(() => users.filter((u) => u.role === "sales"), [users]);
+  const salesUsers = useMemo(() => users.filter((u) => isSalesRole(u.role)), [users]);
 
   const visibleSalesUsers = useMemo(() => {
     if (isFull) return salesUsers;

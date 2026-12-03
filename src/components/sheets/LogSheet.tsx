@@ -17,7 +17,7 @@ import { Loader2, RefreshCw, Plus, Trash2, X } from "lucide-react";
 import { logActivity } from "@/lib/activityLog";
 import { loadPipelineNorms, savePipelineNorms, PROJECT_SIZES, DEFAULT_PIPELINE_NORMS, type PipelineNorms } from "@/lib/pipelineNorms";
 
-const NON_FULL_ROLES: AccessRole[] = ["commercial", "sales", "technical", "accounting", "procurement", "administration"];
+const NON_FULL_ROLES: AccessRole[] = ["commercial", "sales", "sales_head", "technical", "accounting", "procurement", "administration"];
 
 function DropdownOptionsPanel() {
   const { actorName, role: myRole } = useAccessRole();
@@ -121,7 +121,7 @@ function PagePermissionsPanel() {
       // გამოჩნდეს და ჩართვა/გამორთვა შესაძლებელი იყოს. ცარიელი allowedRoles =
       // მხოლოდ ფინანსები (full) ხედავს (full ყოველთვის ხედავს, canViewPage-ში).
       const CANONICAL_PAGES: { pageKey: string; label: string; defaultRoles: AccessRole[] }[] = [
-        { pageKey: "input", label: "შესატანი მონაცემები", defaultRoles: ["sales", "commercial", "technical"] },
+        { pageKey: "input", label: "შესატანი მონაცემები", defaultRoles: ["sales", "sales_head", "commercial", "technical"] },
         { pageKey: "economics", label: "ეკონომიკა", defaultRoles: ["commercial"] },
         { pageKey: "payment", label: "გადახდის გრაფიკი", defaultRoles: ["commercial"] },
         { pageKey: "tariffs", label: "ტარიფები", defaultRoles: ["commercial", "technical"] },
@@ -130,9 +130,9 @@ function PagePermissionsPanel() {
         { pageKey: "vs_actual", label: "VS ფაქტი", defaultRoles: ["commercial"] },
         { pageKey: "analytics", label: "ანალიტიკა", defaultRoles: ["commercial"] },
         { pageKey: "analytics_working", label: "ანალიტიკა მუშა", defaultRoles: [] },
-        { pageKey: "plan", label: "გეგმა და შესრულებები", defaultRoles: ["sales"] },
-        { pageKey: "sales_rep", label: "წარმომადგენლები", defaultRoles: ["sales"] },
-        { pageKey: "pipeline", label: "პაიპლაინი / ფორმა 505", defaultRoles: ["sales", "commercial"] },
+        { pageKey: "plan", label: "გეგმა და შესრულებები", defaultRoles: ["sales", "sales_head"] },
+        { pageKey: "sales_rep", label: "წარმომადგენლები", defaultRoles: ["sales", "sales_head"] },
+        { pageKey: "pipeline", label: "პაიპლაინი / ფორმა 505", defaultRoles: ["sales", "sales_head", "commercial"] },
       ];
       for (const cp of CANONICAL_PAGES) {
         if (!loaded.some((p) => p.pageKey === cp.pageKey)) {
@@ -501,6 +501,7 @@ function UsersPanel() {
                       <SelectItem value="full">ფინანსები</SelectItem>
                       <SelectItem value="commercial">კომერცია</SelectItem>
                       <SelectItem value="sales">გაყიდვები</SelectItem>
+                      <SelectItem value="sales_head">გაყიდვები-უფროსი</SelectItem>
                       <SelectItem value="technical">ტექნიკური</SelectItem>
                       <SelectItem value="accounting">ბუღალტერია</SelectItem>
                       <SelectItem value="procurement">შესყიდვები</SelectItem>

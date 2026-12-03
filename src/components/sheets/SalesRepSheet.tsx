@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { listArchiveFull, loadArchiveEntry, updateArchiveEntry, type ArchiveEntryFull } from "@/lib/archive";
 import { computeEconomics } from "@/lib/econ-calc";
 import { normalizeAppState } from "@/lib/econ-defaults";
-import { listUsers, type AppUser } from "@/lib/access";
+import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { useAccessRole } from "@/components/AccessGate";
 import { logActivity } from "@/lib/activityLog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,7 +84,7 @@ export function SalesRepSheet() {
   }
   useEffect(() => { refresh(); }, []);
 
-  const salesUsers = useMemo(() => users.filter((u) => u.role === "sales"), [users]);
+  const salesUsers = useMemo(() => users.filter((u) => isSalesRole(u.role)), [users]);
   const nameOf = (id: string) => salesUsers.find((u) => u.id === id)?.name ?? "—";
 
   const rows = useMemo(() => entries.map(projectRow), [entries]);
