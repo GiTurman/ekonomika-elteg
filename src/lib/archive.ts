@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { adminWrite } from "./adminWrite";
 import type { AppState } from "./econ-types";
+import { getStoredUser } from "./access";
 
 export interface ArchiveEntry {
   id: string;
@@ -62,8 +63,10 @@ export async function loadArchiveEntry(id: string): Promise<AppState> {
   return data.data as unknown as AppState;
 }
 
+// წაშლა სერვერული ფუნქციით (ფინანსები + გაყიდვები-უფროსი) — ჩანაწერი სანაგვეში გადადის.
 export async function deleteArchiveEntry(id: string): Promise<void> {
-  await adminWrite("app_backups", "delete", {}, id);
+  const { error } = await (supabase as any).rpc("app_backup_delete", { p_code: getStoredUser()?.code ?? "", p_id: id });
+  if (error) throw error;
 }
 
 // წაშლის არქივის ყველა ჩანაწერს — გამოიყენება "არქივის გასუფთავება" ღილაკით.

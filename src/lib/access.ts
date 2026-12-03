@@ -4,12 +4,13 @@ import { listFieldPermissions, updateFieldPermission } from "./fieldPermissions"
 import { listFieldVisibility, updateFieldVisibility } from "./fieldVisibility";
 import { adminWrite } from "./adminWrite";
 
-export type AccessRole = "full" | "commercial" | "sales" | "technical" | "accounting" | "procurement" | "administration" | "partial";
+export type AccessRole = "full" | "commercial" | "sales" | "sales_head" | "technical" | "accounting" | "procurement" | "administration" | "partial";
 
 export const ROLE_LABEL: Record<AccessRole, string> = {
   full: "ფინანსები",
   commercial: "კომერცია",
   sales: "გაყიდვები",
+  sales_head: "გაყიდვები-უფროსი",
   technical: "ტექნიკური",
   accounting: "ბუღალტერია",
   procurement: "შესყიდვები",
@@ -32,6 +33,10 @@ function rowToUser(row: any): AppUser {
     role: (row.role in ROLE_LABEL ? row.role : "partial") as AccessRole,
   };
 }
+
+// გაყიდვების როლები — „გაყიდვები" და „გაყიდვები-უფროსი" (უფროსი ხედავს ყველა
+// მენეჯერის ნამუშევარს; სიებში/ჩამონათვალებში ორივე გამყიდველად ითვლება).
+export const isSalesRole = (r: string | undefined | null): boolean => r === "sales" || r === "sales_head";
 
 // კოდით ავთენტიფიკაცია — მომხმარებელი (სახელი, როლი) ბაზიდან მოდის, აღარ არის
 // ორი ჰარდკოდილი საერთო კოდი. გვერდის/ველის ხედვები როლის მიხედვით მართავს
