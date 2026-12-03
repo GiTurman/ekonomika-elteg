@@ -114,7 +114,7 @@ function Index() {
     { value: "plan", title: "გეგმა და შესრულებები", desc: "კვარტალური გეგმა vs შესრულება", show: showPlanTab },
     { value: "pipeline", title: "პაიპლაინი / ფორმა 505", desc: "გაყიდვების პაიპლაინი და ფუნელი", show: showPipelineTab },
     { value: "log", title: "ლოგი", desc: "აქტივობა, მომხმარებლები, უფლებები", show: isFull },
-    { value: "trash", title: "სანაგვე", desc: "წაშლილი ჩანაწერები — აღდგენა", show: isFull },
+    { value: "trash", title: "სანაგვე", desc: "წაშლილი ჩანაწერები — აღდგენა", show: isFull || role === "sales_head" },
   ];
 
   // "დასრულება და შენახვა" — ამზადებს დიალოგს (გადავაწერო?), რეალურ ჩაწერას
@@ -257,7 +257,7 @@ function Index() {
           {showPlanTab && <TabsTrigger value="plan">გეგმა და შესრულებები</TabsTrigger>}
           {showPipelineTab && <TabsTrigger value="pipeline">პაიპლაინი / ფორმა 505</TabsTrigger>}
           {isFull && <TabsTrigger value="log">ლოგი</TabsTrigger>}
-          {isFull && <TabsTrigger value="trash">სანაგვე</TabsTrigger>}
+          {(isFull || role === "sales_head") && <TabsTrigger value="trash">სანაგვე</TabsTrigger>}
         </TabsList>
         </div>
       </div>
@@ -347,7 +347,7 @@ function Index() {
             {showPlanTab && <TabsContent value="plan"><PlanSheet /></TabsContent>}
             {showPipelineTab && <TabsContent value="pipeline"><PipelineSheet /></TabsContent>}
             {isFull && <TabsContent value="log"><LogSheet /></TabsContent>}
-            {isFull && <TabsContent value="trash"><TrashSheet /></TabsContent>}
+            {(isFull || role === "sales_head") && <TabsContent value="trash"><TrashSheet /></TabsContent>}
           </div>
       </main>
       </Tabs>
