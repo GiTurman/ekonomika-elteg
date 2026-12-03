@@ -108,11 +108,11 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
       // ჩაირთვება პანელიდან, არა-ფინანსებს ნაგულისხმევად დამალული აქვთ.
       if (pageKey === "analytics_working") return false;
       // "გეგმა და შესრულებები" — ნაგულისხმევად მხოლოდ გაყიდვები ხედავს (+ ფინანსები).
-      if (pageKey === "plan") return user.role === "sales";
+      if (pageKey === "plan") return user.role === "sales" || user.role === "sales_head";
       // ფინანსური ფაქტი (VS ფაქტი) — ნაგულისხმევად მხოლოდ ფინანსები.
       if (pageKey === "vs_actual") return false;
       // გაყიდვების გვერდები — ნაგულისხმევად მხოლოდ გაყიდვები (+ ფინანსები).
-      if (pageKey === "sales_rep" || pageKey === "pipeline") return user.role === "sales";
+      if (pageKey === "sales_rep" || pageKey === "pipeline") return user.role === "sales" || user.role === "sales_head";
       return true; // სხვა უცნობი/ჯერ არარეგისტრირებული გვერდი — ნაგულისხმევად ხილვადი
     }
     return perm.allowedRoles.includes(user.role);

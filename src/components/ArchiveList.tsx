@@ -342,9 +342,9 @@ export function ArchiveList({ onNavigateAway, autoLoad = true }: { onNavigateAwa
                       >
                         <Copy className="h-4 w-4" />
                       </Button>
-                      {/* წაშლა მხოლოდ ფინანსებს (როგორც „არქივის გასუფთავება") — სხვა როლს
-                          არქივის ისტორიის (გაყიდვების შესრულების წყარო) წაშლა არ შეუძლია. */}
-                      {isFull && (
+                      {/* წაშლა: ფინანსები და გაყიდვები-უფროსი (→ სანაგვე, აღდგენადია).
+                          „არქივის გასუფთავება" — მხოლოდ ფინანსები. */}
+                      {(isFull || role === "sales_head") && (
                         <Button
                           size="icon"
                           variant="ghost"
