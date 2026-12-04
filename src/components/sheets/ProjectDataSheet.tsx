@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { listDropdownOptions } from "@/lib/dropdownOptions";
 import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { listTariffRules, findMatchingLiftRule, type TariffRule } from "@/lib/installTariffRules";
+import { TransportSection } from "./TransportSection";
 
 const PROJECT_STATUS_ORDER: ProjectStatus[] = ["in_progress", "won", "lost", "stalled"];
 
@@ -436,8 +437,9 @@ export function ProjectDataSheet() {
             </label>
           )}
           {seeIntTransport && (
-            <label className="grid gap-1"><span className="text-xs text-muted-foreground">საერთაშ. ტრანსპ. — ჯამი</span>
-              {canEditField("project.intTransportTotal") ? (
+            <label className="grid gap-1"><span className="text-xs text-muted-foreground">
+              საერთაშ. ტრანსპ. — ჯამი{(p.transportLines?.length ?? 0) > 0 ? " (კონტეინერებიდან)" : ""}</span>
+              {canEditField("project.intTransportTotal") && !(p.transportLines?.length) ? (
                 <NumberInput value={p.intTransportTotal} onChange={(v) => updateProject({ intTransportTotal: v })} />
               ) : <div className={computedCls}>{fmtUsd(p.intTransportTotal)}</div>}
             </label>
@@ -455,6 +457,15 @@ export function ProjectDataSheet() {
                 <NumberInput value={p.localTransportTotal} onChange={(v) => updateProject({ localTransportTotal: v })} />
               ) : <div className={computedCls}>{fmtUsd(p.localTransportTotal)}</div>}
             </label>
+          )}
+          {seeIntTransport && (
+            <div className="md:col-span-4">
+              <TransportSection
+                lines={p.transportLines ?? []}
+                editable={canEditField("project.intTransportTotal")}
+                onChange={(lines, total) => updateProject(lines.length ? { transportLines: lines, intTransportTotal: total } : { transportLines: [] })}
+              />
+            </div>
           )}
         </CardContent>
       </Card>
