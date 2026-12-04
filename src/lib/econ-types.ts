@@ -74,6 +74,16 @@ export interface TravelGroup {
 
 export type ProjectStatus = "in_progress" | "won" | "lost" | "stalled";
 
+export type TransportMode = "sea" | "road" | "rail" | "air";
+export type TransportUnitType = "c20" | "c40" | "c40hc" | "c45hc" | "trailer" | "wagon" | "cargo";
+export interface TransportLine {
+  mode: TransportMode;          // საზღვაო / სახმელეთო / სარკინიგზო / საჰაერო
+  unit: TransportUnitType;      // 20' / 40' / 40' HC / 45' HC / ტრაილერი / ვაგონი / საჰაერო ტვირთი
+  qty: number;                  // რაოდენობა
+  volumeM3: number;             // მოცულობა ერთეულზე (მ³)
+  pricePerUnit: number;         // ფასი ერთეულზე ($)
+}
+
 export interface ProjectData {
   // 0. შიდა ინფო
   responsiblePerson: string;   // მომუშავე პირის სახელი და გვარი
@@ -93,6 +103,9 @@ export interface ProjectData {
   // auto-distributed across active units in proportion to factoryPrice.
   bankCommissionTotal: number;   // საბანკო საკომისიო — ჯამური თანხა
   intTransportTotal: number;     // საერთაშ. ტრანსპ. — ჯამური თანხა
+  // საერთაშ. ტრანსპორტის დეტალიზაცია (კონტეინერები/ტრაილერი/ვაგონი/საჰაერო).
+  // თუ ხაზები არსებობს, intTransportTotal = ხაზების ჯამი (qty × pricePerUnit).
+  transportLines?: TransportLine[];
   terminalTotal: number;         // ტერმინალის მომსახურება — ჯამური თანხა
   localTransportTotal: number;   // ადგ. ტრანსპ. და დაცლა — ჯამური თანხა
   travel: {

@@ -17,6 +17,7 @@ import type { AppState, Unit, EquipmentCategory } from "./econ-types";
 import { PROJECT_STATUS_LABEL, EQUIPMENT_CATEGORY_LABEL } from "./econ-types";
 import { computeEconomics, allocateProjectCosts } from "./econ-calc";
 import { defaultProfitThresholds } from "./econ-defaults";
+import { linesSummary } from "./transport";
 
 type ExcelNS = typeof import("exceljs");
 type Worksheet = import("exceljs").Worksheet;
@@ -205,7 +206,7 @@ export async function exportToXlsx(state: AppState, opts: { isFull?: boolean } =
   const nUnitsRow = r++;
   inputRow("საბანკო საკომისიო — პროექტის ჯამი", "BANK_TOTAL", p.bankCommissionTotal, FMT_USD, "თანაბრად, თითო დანადგარზე მინიმუმით");
   inputRow("საბანკო საკომისიო — მინ. თითო დანადგარზე", "BANK_MIN", state.defaultRates?.bankCommissionMinPerUnit ?? 25, FMT_USD);
-  inputRow("საერთაშორისო ტრანსპორტი — ჯამი", "INTT_TOTAL", p.intTransportTotal, FMT_USD, "ნაწილდება ქარხნული ფასის წილით");
+  inputRow("საერთაშორისო ტრანსპორტი — ჯამი", "INTT_TOTAL", p.intTransportTotal, FMT_USD, (p.transportLines?.length ? linesSummary(p.transportLines) + " · " : "") + "ნაწილდება ქარხნული ფასის წილით");
   inputRow("ტერმინალი — ჯამი", "TERM_TOTAL", p.terminalTotal, FMT_USD, "ნაწილდება ქარხნული ფასის წილით");
   inputRow("ადგილობრივი ტრანსპორტი და დაცლა — ჯამი", "LOCT_TOTAL", p.localTransportTotal, FMT_USD, "ნაწილდება ქარხნული ფასის წილით");
   r++;
