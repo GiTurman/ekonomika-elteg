@@ -69,6 +69,7 @@ export interface ProjectReport {
   salesGap: number; // ნიშნიანი სხვაობა (sales − real) — გაყიდვების ხედში მონტაჟი ამ თანხით ჩანს; ფასს არ ცვლის, თუ უარყოფითია
   salesGapMech: number;
   salesGapElec: number;
+  contingencySalesGap: number; // Σ salesGap × გაუთვ.% — გაყიდვების ხედში გაუთვალისწინებელი ნაჩვენებ ბაზაზე (ზუსტად %) რომ ჩანდეს
   salesGapNegative: number; // უარყოფითი ნაწილი (≤ 0): გაყიდვების ტარიფი რეალურზე დაბალია — ფასი რეალურზე რჩება
   overheadPct: number; // ზედნადები (ბუფერის ჩათვლით) ÷ ფასი დამატებითი ხარჯების გარეშე
   fxRisk: number; // D63
@@ -504,6 +505,7 @@ export function computeEconomics(state: AppState): FullEconomics {
     salesGap: units.reduce((s, u) => s + salesGapOf(u), 0),
     salesGapMech: units.reduce((s, u) => s + gapMechOf(u), 0),
     salesGapElec: units.reduce((s, u) => s + gapElecOf(u), 0),
+    contingencySalesGap: units.reduce((s, u) => s + salesGapOf(u) * u.contingencyPct, 0),
     salesGapNegative: units.reduce((s, u) => s + salesGapOf(u), 0) - salesBuffer,
     overheadPct: reportPriceNoExtras ? overhead / reportPriceNoExtras : 0,
     fxRisk,
