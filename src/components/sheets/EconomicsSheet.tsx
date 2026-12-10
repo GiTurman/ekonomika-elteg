@@ -412,7 +412,7 @@ export function computeManualColumn(
       if (bold) { extrasBold0 = val; continue; }
       if (label === LBL_BROKER) { brokerKey = k; continue; }
       let derived = val;
-      if (label === "გაუთვალისწინებელი ხარჯი") derived = r.contingency * kH;
+      if (label === "გაუთვალისწინებელი ხარჯი") derived = val * kH; // ნაჩვენები ბაზიდან (გაყიდვების ხედში — გაყიდვების ტარიფით)
       else if (label === "ზედნადები ხარჯი") derived = r.salesBuffer + (r.overhead - r.salesBuffer) * kH;
       else if (label === "საბანკო სავალუტო რისკი") derived = r.fxRisk * kFx;
       else if (label === "გარანტიის ხარჯი") derived = r.warrantyCost * kFactory;
@@ -508,7 +508,7 @@ export function buildReportBlocks(eco: ReturnType<typeof computeEconomics>, isFu
                 ["ფასი დამატებითი ხარჯების გარეშე", eco.report.priceNoExtras + buf, true],
               ]},
               { title: "დამატებითი ხარჯები", blockKey: "extras", rows: [
-                ["გაუთვალისწინებელი ხარჯი", eco.report.contingency],
+                ["გაუთვალისწინებელი ხარჯი", eco.report.contingency + (isFull ? 0 : eco.report.contingencySalesGap)],
                 ...(isFull ? ([["ზედნადები ხარჯი", eco.report.overhead]] as Array<[string, number, boolean?]>) : []),
                 ["საბანკო სავალუტო რისკი", eco.report.fxRisk],
                 ["სხვა ხარჯები", eco.report.otherTotal],
