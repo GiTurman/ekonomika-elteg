@@ -399,6 +399,9 @@ export function computeManualColumn(
   const H0 = r.priceNoExtras;
   const H1 = H0 + d.purchase + d.install + d.markup;
   const kH = ratio(H1, H0);
+  // ნაჩვენები ბაზა (გაყიდვების ხედში — გაყიდვების ტარიფით): გაუთვალისწინებელი ზუსტად მისი % რომ დარჩეს
+  const Hshown = mk?.rows.find(([l]) => l === "ფასი დამატებითი ხარჯების გარეშე")?.[1] ?? H0;
+  const kHc = ratio(Hshown + (H1 - H0), Hshown);
   const kFx = ratio(r.factoryTotal + r.bankCommTotal + d.factory + d.bank, r.factoryTotal + r.bankCommTotal);
   const kFactory = ratio(r.factoryTotal + d.factory, r.factoryTotal);
 
@@ -412,7 +415,7 @@ export function computeManualColumn(
       if (bold) { extrasBold0 = val; continue; }
       if (label === LBL_BROKER) { brokerKey = k; continue; }
       let derived = val;
-      if (label === "გაუთვალისწინებელი ხარჯი") derived = val * kH; // ნაჩვენები ბაზიდან (გაყიდვების ხედში — გაყიდვების ტარიფით)
+      if (label === "გაუთვალისწინებელი ხარჯი") derived = val * kHc; // ნაჩვენები ბაზიდან (გაყიდვების ხედში — გაყიდვების ტარიფით)
       else if (label === "ზედნადები ხარჯი") derived = r.salesBuffer + (r.overhead - r.salesBuffer) * kH;
       else if (label === "საბანკო სავალუტო რისკი") derived = r.fxRisk * kFx;
       else if (label === "გარანტიის ხარჯი") derived = r.warrantyCost * kFactory;
