@@ -81,9 +81,11 @@ function Index() {
   //   ფასნამატი / ფასი დღგ-ს გარეშე (ხელფასები აქაც ყოველთვის გაგროსილებულია)
   // Partner (Elteg_2026!) — სრული, დღგ-ს ჩათვლით საბოლოო ფასი,
   //   ფასნამატი / გასაყიდი ფასი დღგ-ს ჩათვლით
-  const salesMarginPct = eco.totals.finalPrice ? eco.report.markupTotal / eco.totals.finalPrice : 0;
-  const headlinePrice = isFull ? eco.report.priceNoVat : eco.totals.finalPrice;
-  const headlinePriceLabel = isFull ? "ფასი დღგ-ს გარეშე" : "საბოლოო ფასი (დღგ-ს ჩათვლით)";
+  const isDirector = role === "gen_director";
+  const seeAll = isFull || isDirector; // სრული (ფინანსების) ხედი — ნახვისთვის
+  const salesMarginPct = eco.totals.finalPrice ? (eco.report.markupTotal + eco.report.installMarkupSalesGap) / eco.totals.finalPrice : 0;
+  const headlinePrice = seeAll ? eco.report.priceNoVat : eco.totals.finalPrice;
+  const headlinePriceLabel = seeAll ? "ფასი დღგ-ს გარეშე" : "საბოლოო ფასი (დღგ-ს ჩათვლით)";
   const showInputTab = isFull || canViewPage("input");
   const showEconomicsTab = isFull || canViewPage("economics");
   const showPaymentTab = isFull || canViewPage("payment");
@@ -113,8 +115,8 @@ function Index() {
     { value: "sales_rep", title: "წარმომადგენლები", desc: "პროექტები გაყიდვების მენეჯერის მიხედვით", show: showSalesRepTab },
     { value: "plan", title: "გეგმა და შესრულებები", desc: "კვარტალური გეგმა vs შესრულება", show: showPlanTab },
     { value: "pipeline", title: "პაიპლაინი / ფორმა 505", desc: "გაყიდვების პაიპლაინი და ფუნელი", show: showPipelineTab },
-    { value: "log", title: "ლოგი", desc: "აქტივობა, მომხმარებლები, უფლებები", show: isFull },
-    { value: "trash", title: "სანაგვე", desc: "წაშლილი ჩანაწერები — აღდგენა", show: isFull || role === "sales_head" },
+    { value: "log", title: "ლოგი", desc: isDirector ? "მოქმედებების ლოგი" : "აქტივობა, მომხმარებლები, უფლებები", show: isFull || isDirector },
+    { value: "trash", title: "სანაგვე", desc: isDirector ? "წაშლილი ჩანაწერები" : "წაშლილი ჩანაწერები — აღდგენა", show: isFull || role === "sales_head" || isDirector },
   ];
 
   // "დასრულება და შენახვა" — ამზადებს დიალოგს (გადავაწერო?), რეალურ ჩაწერას
@@ -195,12 +197,12 @@ function Index() {
               <Cloud className="h-4 w-4" />
               {saving ? (<><Loader2 className="h-3 w-3 animate-spin" /> ინახება…</>) : (loaded ? "დრაფტი შენახულია ამ ბრაუზერში" : "იტვირთება…")}
             </span>
-            <Button size="sm" variant="outline" onClick={() => { exportToXlsx(state, { isFull }).catch((e) => { console.error("[export] failed", e); alert("Excel ფაილის შექმნა ვერ მოხერხდა."); }); }}>
+            <Button size="sm" variant="outline" onClick={() => { exportToXlsx(state, { isFull: seeAll }).catch((e) => { console.error("[export] failed", e); alert("Excel ფაილის შექმნა ვერ მოხერხდა."); }); }}>
               <Download className="h-4 w-4 mr-1" /> Excel
             </Button>
             <ArchiveDialog />
             <DataRequestDialog />
-            <Button size="sm" variant="outline" onClick={() => {
+            {!isDirector && <Button size="sm" variant="outline" onClick={() => {
               if (confirm("ახალი, ცარიელი განფასების დაწყება? მიმდინარე ეკრანი გასუფთავდება (თუ ჯერ არ შეგინახავს, ჯერ შეინახე).")) {
                 reset();
                 setLoadedArchiveId(null);
@@ -208,11 +210,11 @@ function Index() {
               }
             }}>
               ახალი
-            </Button>
-            <Button size="sm" onClick={handleFinish} disabled={finishing}>
+            </Button>}
+            {!isDirector && <Button size="sm" onClick={handleFinish} disabled={finishing}>
               {finishing ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
               დასრულება და შენახვა
-            </Button>
+            </Button>}
             <Button size="icon" variant="ghost" title="კოდის შეცვლა" onClick={logout}>
               <KeyRound className="h-4 w-4" />
             </Button>
@@ -230,12 +232,12 @@ function Index() {
           <div className="container mx-auto px-4 pb-2 text-xs text-emerald-600">{savedMsg}</div>
         )}
         {(isFull || canViewPage("dashboard")) && (
-          <div className={"container mx-auto px-4 pb-3 grid grid-cols-2 gap-2 " + (isFull ? "md:grid-cols-6" : "md:grid-cols-5")}>
+          <div className={"container mx-auto px-4 pb-3 grid grid-cols-2 gap-2 " + (seeAll ? "md:grid-cols-6" : "md:grid-cols-5")}>
             <Kpi label={headlinePriceLabel} value={fmtUsd(headlinePrice)} />
-            {isFull && <Kpi label="გასაყიდი ფასი (დღგ-ს ჩათვლით)" value={fmtUsd(eco.totals.finalPrice)} />}
+            {seeAll && <Kpi label="გასაყიდი ფასი (დღგ-ს ჩათვლით)" value={fmtUsd(eco.totals.finalPrice)} />}
             <Kpi label="სულ თვითღ." value={fmtUsd(eco.totals.totalCost)} />
             <Kpi label="ჯამური მოგების თანხა" value={fmtUsd(eco.report.markupTotal)} />
-            <Kpi label="ჯამური მარჟა" value={fmtPct(isFull ? eco.report.totalMarginPct : salesMarginPct)} />
+            <Kpi label="ჯამური მარჟა" value={fmtPct(seeAll ? eco.report.totalMarginPct : salesMarginPct)} />
             <Kpi label="შემოწმება" value={fmtUsd(eco.report.checkDiff)} tone={Math.abs(eco.report.checkDiff) < 0.5 ? "ok" : "err"} />
           </div>
         )}
@@ -256,8 +258,8 @@ function Index() {
           {showSalesRepTab && <TabsTrigger value="sales_rep">წარმომადგენლები</TabsTrigger>}
           {showPlanTab && <TabsTrigger value="plan">გეგმა და შესრულებები</TabsTrigger>}
           {showPipelineTab && <TabsTrigger value="pipeline">პაიპლაინი / ფორმა 505</TabsTrigger>}
-          {isFull && <TabsTrigger value="log">ლოგი</TabsTrigger>}
-          {(isFull || role === "sales_head") && <TabsTrigger value="trash">სანაგვე</TabsTrigger>}
+          {(isFull || isDirector) && <TabsTrigger value="log">ლოგი</TabsTrigger>}
+          {(isFull || role === "sales_head" || isDirector) && <TabsTrigger value="trash">სანაგვე</TabsTrigger>}
         </TabsList>
         </div>
       </div>
@@ -346,8 +348,8 @@ function Index() {
             {showSalesRepTab && <TabsContent value="sales_rep"><SalesRepSheet /></TabsContent>}
             {showPlanTab && <TabsContent value="plan"><PlanSheet /></TabsContent>}
             {showPipelineTab && <TabsContent value="pipeline"><PipelineSheet /></TabsContent>}
-            {isFull && <TabsContent value="log"><LogSheet /></TabsContent>}
-            {(isFull || role === "sales_head") && <TabsContent value="trash"><TrashSheet /></TabsContent>}
+            {(isFull || isDirector) && <TabsContent value="log"><LogSheet /></TabsContent>}
+            {(isFull || role === "sales_head" || isDirector) && <TabsContent value="trash"><TrashSheet /></TabsContent>}
           </div>
       </main>
       </Tabs>
