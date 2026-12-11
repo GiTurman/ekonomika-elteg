@@ -555,7 +555,7 @@ export function buildProfitLines(eco: ReturnType<typeof computeEconomics>) {
   const lines: Array<{ label: string; amount: number; kind: "direct" | "reserve"; note: string }> = [
     { label: "დანადგარის ფასნამატი", amount: r.equipmentMarkup, kind: "direct", note: "შესყიდვის თვითღირებულება × დანადგარის ფასნამატი %" },
     { label: "მონტაჟის ფასნამატი", amount: r.installMarkup, kind: "direct", note: "მონტაჟის თვითღირებულება × მონტაჟის ფასნამატი %" },
-    { label: "გაყიდვების ტარიფის სხვაობა", amount: r.salesBuffer, kind: "direct", note: "(გაყიდვების ტარიფი − რეალური) × სართული × დარიცხვები" },
+    { label: "გაყიდვების ტარიფის სხვაობა", amount: r.salesBuffer, kind: "direct", note: "(გაყიდვების ტარიფი − რეალური) × სართული × დარიცხვები × (1 + მონტ. ფასნამატი %) × (1 + გაუთვ. %)" },
     { label: "ზედნადები ხარჯი", amount: overheadBase, kind: "reserve", note: "ფასი დამატ. ხარჯების გარეშე × ზედნადები %" },
     { label: "გაუთვალისწინებელი ხარჯი", amount: r.contingency, kind: "reserve", note: "მოგება, თუ არ დაიხარჯა" },
     { label: "სავალუტო რისკი", amount: r.fxRisk, kind: "reserve", note: "მოგება, თუ კურსი არ შეიცვალა" },
