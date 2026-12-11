@@ -4,13 +4,14 @@ import { listFieldPermissions, updateFieldPermission } from "./fieldPermissions"
 import { listFieldVisibility, updateFieldVisibility } from "./fieldVisibility";
 import { adminWrite } from "./adminWrite";
 
-export type AccessRole = "full" | "commercial" | "sales" | "sales_head" | "technical" | "accounting" | "procurement" | "administration" | "partial";
+export type AccessRole = "full" | "commercial" | "sales" | "sales_head" | "gen_director" | "technical" | "accounting" | "procurement" | "administration" | "partial";
 
 export const ROLE_LABEL: Record<AccessRole, string> = {
   full: "ფინანსები",
   commercial: "კომერცია",
   sales: "გაყიდვები",
   sales_head: "გაყიდვები-უფროსი",
+  gen_director: "გენ. დირექტორი",
   technical: "ტექნიკური",
   accounting: "ბუღალტერია",
   procurement: "შესყიდვები",
@@ -36,6 +37,11 @@ function rowToUser(row: any): AppUser {
 
 // გაყიდვების როლები — „გაყიდვები" და „გაყიდვები-უფროსი" (უფროსი ხედავს ყველა
 // მენეჯერის ნამუშევარს; სიებში/ჩამონათვალებში ორივე გამყიდველად ითვლება).
+// გენერალური დირექტორი — მხოლოდ ნახვა: ეკონომიკა (სრული ხედი), შედარება, არქივი,
+// VS ფაქტი, პაიპლაინი/ფორმა 505, ლოგი, სანაგვე. რედაქტირება/წაშლა/აღდგენა — არა.
+export const GEN_DIRECTOR_PAGES = new Set(["economics", "comparison", "archive", "vs_actual", "pipeline", "log", "trash"]);
+export const isDirectorRole = (r: string | undefined | null): boolean => r === "gen_director";
+
 export const isSalesRole = (r: string | undefined | null): boolean => r === "sales" || r === "sales_head";
 
 // კოდით ავთენტიფიკაცია — მომხმარებელი (სახელი, როლი) ბაზიდან მოდის, აღარ არის
