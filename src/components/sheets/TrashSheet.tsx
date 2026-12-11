@@ -28,7 +28,8 @@ function fmtSize(b: number): string {
 // გაყიდვები-უფროსი: მხოლოდ ეკონომიკები და ფორმა 505, მხოლოდ აღდგენა (ფილტრი სერვერზეა).
 export function TrashSheet() {
   const { isFull, actorName, role } = useAccessRole();
-  const canUse = isFull || role === "sales_head";
+  const canUse = isFull || role === "sales_head" || role === "gen_director";
+  const canRestore = isFull || role === "sales_head"; // გენ. დირექტორი — მხოლოდ ნახვა
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -152,9 +153,9 @@ export function TrashSheet() {
                   <TableCell>{it.deleted_by || "—"}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{fmtSize(it.size_bytes)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    <Button size="sm" variant="outline" className="mr-2" disabled={busy !== null} onClick={() => onRestore(it)}>
+{canRestore && (<Button size="sm" variant="outline" className="mr-2" disabled={busy !== null} onClick={() => onRestore(it)}>
                       {busy === it.id ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RotateCcw className="h-4 w-4 mr-1" />} აღდგენა
-                    </Button>
+                    </Button>)}
 {isFull && (
                     <Button size="icon" variant="ghost" className="h-8 w-8" title="საბოლოო წაშლა" disabled={busy !== null} onClick={() => onPurge(it)}>
                       <Trash2 className="h-4 w-4 text-destructive" />

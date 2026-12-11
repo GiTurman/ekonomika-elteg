@@ -13,9 +13,9 @@ import { Columns2, Square } from "lucide-react";
 // გაყიდვების ხედი გვერდიგვერდ, ხაზები ერთმანეთზე გასწორებული (ერთ ცხრილში),
 // რომ ყოველი ხაზის სხვაობა ერთი შეხედვით ჩანდეს.
 export function EconomicsTab() {
-  const { isFull } = useAccessRole();
+  const { isFull, role } = useAccessRole();
   const [mirror, setMirror] = useState(false);
-  if (!isFull) return <EconomicsSheet />;
+  if (!isFull && role !== "gen_director") return <EconomicsSheet />;
   return (
     <div className="space-y-4">
       <div className="flex justify-end">

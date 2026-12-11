@@ -502,6 +502,7 @@ function UsersPanel() {
                       <SelectItem value="commercial">კომერცია</SelectItem>
                       <SelectItem value="sales">გაყიდვები</SelectItem>
                       <SelectItem value="sales_head">გაყიდვები-უფროსი</SelectItem>
+                      <SelectItem value="gen_director">გენ. დირექტორი</SelectItem>
                       <SelectItem value="technical">ტექნიკური</SelectItem>
                       <SelectItem value="accounting">ბუღალტერია</SelectItem>
                       <SelectItem value="procurement">შესყიდვები</SelectItem>
@@ -622,6 +623,8 @@ function PipelineNormsPanel() {
 }
 
 export function LogSheet() {
+  // მართვის პანელები (მომხმარებლები/კოდები/უფლებები) — მხოლოდ ფინანსებს; გენ. დირექტორი ხედავს მხოლოდ ლოგს
+  const { isFull: isFullRole } = useAccessRole();
   const [entries, setEntries] = useState<ActivityLogEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -643,12 +646,14 @@ export function LogSheet() {
 
   return (
     <div className="space-y-4">
-      <UsersPanel />
-      <PagePermissionsPanel />
-      <DropdownOptionsPanel />
-      <PipelineNormsPanel />
-      <FieldVisibilityPanel />
-      <FieldPermissionsPanel />
+      {isFullRole && (<>
+        <UsersPanel />
+        <PagePermissionsPanel />
+        <DropdownOptionsPanel />
+        <PipelineNormsPanel />
+        <FieldVisibilityPanel />
+        <FieldPermissionsPanel />
+      </>)}
 
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">

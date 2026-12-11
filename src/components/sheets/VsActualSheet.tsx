@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { NumberInput, fmtUsd, fmtPct, computedCls } from "./sheet-ui";
 import { computeEconomics, type ProjectReport } from "@/lib/econ-calc";
 import { normalizeAppState } from "@/lib/econ-defaults";
+import { useAccessRole } from "@/components/AccessGate";
 import { listArchiveFull, updateArchiveEntry, type ArchiveEntryFull } from "@/lib/archive";
 import type { AppState } from "@/lib/econ-types";
 import { ChevronDown, ChevronRight, Loader2, Save, CheckCircle2 } from "lucide-react";
@@ -85,6 +86,8 @@ function VarianceCells({ actual, budget }: { actual: number | undefined; budget:
 }
 
 export function VsActualSheet() {
+  const { role } = useAccessRole();
+  const readOnly = role === "gen_director"; // გენ. დირექტორი — მხოლოდ ნახვა
   const [entries, setEntries] = useState<ArchiveEntryFull[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -207,8 +210,9 @@ export function VsActualSheet() {
                             report={s.report}
                             draft={draft}
                             onEdit={(k, v) => setDraft((d) => ({ ...d, [k]: v }))}
+                            readOnly={readOnly}
                           />
-                          <div className="mt-3 flex items-center gap-3">
+                          {!readOnly && <div className="mt-3 flex items-center gap-3">
                             <Button size="sm" onClick={() => save(e)} disabled={savingId === e.id}>
                               {savingId === e.id
                                 ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> ინახება…</>
@@ -219,7 +223,7 @@ export function VsActualSheet() {
                                 <CheckCircle2 className="h-4 w-4" /> შენახულია
                               </span>
                             )}
-                          </div>
+                          </div>}
                         </TableCell>
                       </TableRow>
                     )}
@@ -235,12 +239,13 @@ export function VsActualSheet() {
 }
 
 function DetailTable({
-  entry, report, draft, onEdit,
+  entry, report, draft, onEdit, readOnly = false,
 }: {
   entry: ArchiveEntryFull;
   report: ProjectReport | null;
   draft: Record<string, number>;
   onEdit: (key: string, v: number) => void;
+  readOnly?: boolean;
 }) {
   if (!report) {
     return <div className="text-sm text-destructive">ამ ობიექტის გამოთვლა ვერ მოხერხდა (მონაცემები არასრულია).</div>;
@@ -273,7 +278,9 @@ function DetailTable({
                 <TableCell className="pl-4">{it.label}</TableCell>
                 <TableCell className={"text-right " + computedCls}>{fmtUsd(budget)}</TableCell>
                 <TableCell className="p-1 w-[150px]">
-                  <NumberInput value={draft[key] ?? 0} onChange={(v) => onEdit(key, v)} />
+                  {readOnly
+                    ? <div className="text-right px-2">{has ? fmtUsd(draft[key]) : "—"}</div>
+                    : <NumberInput value={draft[key] ?? 0} onChange={(v) => onEdit(key, v)} />}
                 </TableCell>
                 <VarianceCells actual={actual} budget={budget} />
               </TableRow>

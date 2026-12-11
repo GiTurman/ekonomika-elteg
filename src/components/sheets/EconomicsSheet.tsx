@@ -62,7 +62,9 @@ function ManualCell({
 
 export function EconomicsSheet() {
   const { state, setManualCell } = useEconStore();
-  const { isFull, canEditField, canSeeField } = useAccessRole();
+  const { isFull: isFullRole, role, canEditField, canSeeField } = useAccessRole();
+  // გენ. დირექტორი ფინანსების (სრულ) ხედს ხედავს — მხოლოდ ნახვისთვის
+  const isFull = isFullRole || role === "gen_director";
   const eco = computeEconomics(state);
   const mc = state.manualColumns ?? { finalOffer: {}, factual: {} };
 
@@ -213,7 +215,7 @@ export function EconomicsSheet() {
 
             return (
               <>
-                {isFull && (
+                {isFullRole && (
                   <div className="mb-3 flex justify-end">
                     <Button variant="outline" size="sm" onClick={copyComputedToOffer}>
                       <ArrowRight className="h-4 w-4 mr-1" />

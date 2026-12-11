@@ -791,6 +791,8 @@ export function PipelineSheet() {
   const canManage = isFull || role === 'commercial';
   // ფორმა 505-ში წაშლა: ფინანსები, კომერცია და გაყიდვები-უფროსი (→ სანაგვე)
   const canDelete = canManage || role === 'sales_head';
+  // გენ. დირექტორი — მხოლოდ ნახვა (დამატება/რედაქტირება/წაშლა არა)
+  const readOnly = role === 'gen_director';
   const rawProjects = useMemo(
     () => (isRep ? allProjects.filter((p: any) => managerMatches(p.manager, actorName)) : allProjects),
     [allProjects, isRep, actorName]
@@ -1532,7 +1534,7 @@ export function PipelineSheet() {
                   {PROJECT_SIZES.map((sz) => <option key={sz} value={sz}>{sz}</option>)}
                   <option value="none">ზომა მიუთითებელი</option>
                 </select>
-                <button 
+                {!readOnly && <button 
                   onClick={() => {
                     setIsModalOpen(true);
                     setEditingId(null);
@@ -1542,7 +1544,7 @@ export function PipelineSheet() {
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded text-xs flex items-center gap-1 transition-colors shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" /> დამატება
-                </button>
+                </button>}
               </div>
             </div>
             
@@ -1617,7 +1619,7 @@ export function PipelineSheet() {
                       <td className="px-3 py-1.5">{proj.status}</td>
                       <td className="px-3 py-1.5">{proj.contractDate || ''}</td>
                       <td className="px-3 py-1.5 text-center flex gap-1 justify-center">
-                        <button 
+                        {!readOnly && <button 
                           onClick={() => {
                             setFormData(proj);
                             setEditingId(proj.id);
@@ -1627,7 +1629,7 @@ export function PipelineSheet() {
                           title="რედაქტირება"
                         >
                           <Table className="w-3.5 h-3.5" />
-                        </button>
+                        </button>}
                         {canDelete && <button 
                           onClick={() => removeRow(proj.id)}
                           className="p-1 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded transition-colors"
