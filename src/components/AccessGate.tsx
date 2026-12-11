@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { checkAccessCode, getStoredUser, storeUser, clearStoredUser, refreshSession, type AppUser, type AccessRole } from "@/lib/access";
+import { GEN_DIRECTOR_PAGES, checkAccessCode, getStoredUser, storeUser, clearStoredUser, refreshSession, type AppUser, type AccessRole } from "@/lib/access";
 import { listFieldPermissions, type FieldPermission } from "@/lib/fieldPermissions";
 import { listFieldVisibility, type FieldVisibility } from "@/lib/fieldVisibility";
 import { listPagePermissions, type PagePermission } from "@/lib/pagePermissions";
@@ -88,13 +88,14 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
 
   const canEditField = (fieldKey: string): boolean => {
     if (user.role === "full") return true; // ფინანსებს ყოველთვის შეუძლია ყველაფრის რედაქტირება
+    if (user.role === "gen_director") return false; // გენ. დირექტორი — მხოლოდ ნახვა
     const perm = fieldPerms.find((p) => p.fieldKey === fieldKey);
     if (!perm) return true; // უცნობი/ჯერ არარეგისტრირებული ველი — ნაგულისხმევად ღიაა
     return perm.allowedRoles.includes(user.role);
   };
 
   const canSeeField = (fieldKey: string): boolean => {
-    if (user.role === "full") return true; // ფინანსები ყოველთვის ხედავს ყველაფერს
+    if (user.role === "full" || user.role === "gen_director") return true; // ფინანსები / გენ. დირექტორი ხედავს ყველაფერს
     const vis = fieldVis.find((v) => v.fieldKey === fieldKey);
     if (!vis) return true; // უცნობი/ჯერ არარეგისტრირებული ველი — ნაგულისხმევად ხილვადია
     return vis.allowedRoles.includes(user.role);
@@ -102,6 +103,7 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
 
   const canViewPage = (pageKey: string): boolean => {
     if (user.role === "full") return true; // ფინანსები ყოველთვის ხედავს ყველა გვერდს
+    if (user.role === "gen_director") return GEN_DIRECTOR_PAGES.has(pageKey);
     const perm = pagePerms.find((p) => p.pageKey === pageKey);
     if (!perm) {
       // "ანალიტიკა მუშა" — მუშა/დაუმთავრებელი მონაცემებია; სანამ ცალსახად არ

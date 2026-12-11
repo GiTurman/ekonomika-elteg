@@ -333,7 +333,7 @@ export function ArchiveList({ onNavigateAway, autoLoad = true }: { onNavigateAwa
                       >
                         <FolderOpen className="h-4 w-4" />
                       </Button>
-                      <Button
+                      {role !== "gen_director" && <Button
                         size="icon"
                         variant="ghost"
                         disabled={busyId === it.id}
@@ -341,7 +341,7 @@ export function ArchiveList({ onNavigateAway, autoLoad = true }: { onNavigateAwa
                         title="დუბლირება ახალ ვარიანტად"
                       >
                         <Copy className="h-4 w-4" />
-                      </Button>
+                      </Button>}
                       {/* წაშლა: ფინანსები და გაყიდვები-უფროსი (→ სანაგვე, აღდგენადია).
                           „არქივის გასუფთავება" — მხოლოდ ფინანსები. */}
                       {(isFull || role === "sales_head") && (
