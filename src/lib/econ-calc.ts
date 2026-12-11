@@ -22,6 +22,7 @@ export interface UnitEconomics {
   projectShare: number; // O = M_final / total_M_final
   salesBuffer: number; // გაყიდვების ტარიფის ბუფერი (I-ში, ზედნადებში) — გაყიდვების ხედში მონტაჟის ხარჯად ჩანს
   salesGap: number; // ნიშნიანი სხვაობა (sales − real) × სართ. × დარიცხვები — მხოლოდ ჩვენებისთვის; ფასზე გავლენა მხოლოდ დადებით ნაწილს (salesBuffer) აქვს
+  salesMarkupGap: number; // salesGap × მონტაჟის ფასნამატი % — გაყიდვების ხედში მონტაჟის ფასნამატი ნაჩვენები მონტაჟის თვითღირებულებიდან
   belowMinAmount: boolean; // G < profitThresholds[category].minAmount
   belowMinMargin: boolean; // marginPct < profitThresholds[category].minMarginPct
 }
@@ -69,6 +70,7 @@ export interface ProjectReport {
   salesGap: number; // ნიშნიანი სხვაობა (sales − real) — გაყიდვების ხედში მონტაჟი ამ თანხით ჩანს; ფასს არ ცვლის, თუ უარყოფითია
   salesGapMech: number;
   salesGapElec: number;
+  installMarkupSalesGap: number; // Σ salesGap × მონტაჟის ფასნამატი % (გაყიდვების ხედი: ფასნამატი = ნაჩვენები მონტაჟი × %)
   contingencySalesGap: number; // Σ salesGap × გაუთვ.% — გაყიდვების ხედში გაუთვალისწინებელი ნაჩვენებ ბაზაზე (ზუსტად %) რომ ჩანდეს
   salesGapNegative: number; // უარყოფითი ნაწილი (≤ 0): გაყიდვების ტარიფი რეალურზე დაბალია — ფასი რეალურზე რჩება
   overheadPct: number; // ზედნადები (ბუფერის ჩათვლით) ÷ ფასი დამატებითი ხარჯების გარეშე
@@ -378,6 +380,7 @@ export function computeEconomics(state: AppState): FullEconomics {
       projectShare: 0,
       salesBuffer: salesBufferOf(u),
       salesGap: salesGapOf(u),
+      salesMarkupGap: salesGapOf(u) * u.installMarkupPct,
       belowMinAmount: G < threshold.minAmount,
       belowMinMargin: marginPct < threshold.minMarginPct,
     };
@@ -505,7 +508,8 @@ export function computeEconomics(state: AppState): FullEconomics {
     salesGap: units.reduce((s, u) => s + salesGapOf(u), 0),
     salesGapMech: units.reduce((s, u) => s + gapMechOf(u), 0),
     salesGapElec: units.reduce((s, u) => s + gapElecOf(u), 0),
-    contingencySalesGap: units.reduce((s, u) => s + salesGapOf(u) * u.contingencyPct, 0),
+    installMarkupSalesGap: units.reduce((s, u) => s + salesGapOf(u) * u.installMarkupPct, 0),
+    contingencySalesGap: units.reduce((s, u) => s + salesGapOf(u) * (1 + u.installMarkupPct) * u.contingencyPct, 0),
     salesGapNegative: units.reduce((s, u) => s + salesGapOf(u), 0) - salesBuffer,
     overheadPct: reportPriceNoExtras ? overhead / reportPriceNoExtras : 0,
     fxRisk,
