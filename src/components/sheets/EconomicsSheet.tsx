@@ -70,7 +70,7 @@ export function EconomicsSheet() {
   //   საბოლოო რიცხვი = ფასი დღგ-ს გარეშე.
   // Partner (Elteg_2026!) — სრული ხედი დღგ-ს ჩათვლით: საბოლოო რიცხვი =
   //   რეალურად გადასახდელი, დღგ-ს ჩათვლით საბოლოო ფასი.
-  const salesMarginPct = eco.totals.finalPrice ? eco.report.markupTotal / eco.totals.finalPrice : 0;
+  const salesMarginPct = eco.totals.finalPrice ? (eco.report.markupTotal + eco.report.installMarkupSalesGap) / eco.totals.finalPrice : 0;
   const marginPct = isFull ? eco.report.totalMarginPct : salesMarginPct;
   const salesBuf = isFull ? 0 : eco.report.salesGap;
   const belowThreshold = eco.units.filter((r) => r.belowMinAmount || r.belowMinMargin);
@@ -142,9 +142,9 @@ export function EconomicsSheet() {
                   <TableCell className={"text-right " + computedCls}>{fmtUsd(r.purchaseCost)}</TableCell>
                   <TableCell className={"text-right " + computedCls}>{fmtUsd(r.installCost + (isFull ? 0 : r.salesGap))}</TableCell>
                   <TableCell className={"text-right " + computedCls}>{fmtUsd(r.totalCost + (isFull ? 0 : r.salesGap))}</TableCell>
-                  <TableCell className={"text-right " + (r.belowMinAmount ? "text-destructive font-semibold " : "") + computedCls}>{fmtUsd(r.markup)}</TableCell>
-                  <TableCell className={"text-right " + computedCls}>{fmtUsd(r.priceNoExtras + (isFull ? 0 : r.salesGap))}</TableCell>
-                  <TableCell className={"text-right " + computedCls}>{fmtUsd(r.extras - (isFull ? 0 : r.salesGap))}</TableCell>
+                  <TableCell className={"text-right " + (r.belowMinAmount ? "text-destructive font-semibold " : "") + computedCls}>{fmtUsd(r.markup + (isFull ? 0 : r.salesMarkupGap))}</TableCell>
+                  <TableCell className={"text-right " + computedCls}>{fmtUsd(r.priceNoExtras + (isFull ? 0 : r.salesGap + r.salesMarkupGap))}</TableCell>
+                  <TableCell className={"text-right " + computedCls}>{fmtUsd(r.extras - (isFull ? 0 : r.salesGap + r.salesMarkupGap))}</TableCell>
                   <TableCell className={"text-right " + (isFull ? "font-semibold " : "") + computedCls}>{fmtUsd(r.priceNoVat)}</TableCell>
                   {!isFull && <TableCell className={"text-right " + computedCls}>{fmtUsd(r.vat)}</TableCell>}
                   <TableCell className={"text-right " + computedCls}>{fmtUsd(r.bankGuarantee)}</TableCell>
@@ -383,13 +383,15 @@ export function computeManualColumn(
   }
   // ფასნამატი = თვითღირებულება × % (თუ ხელით არ შეიყვანე)
   const kPurchase = ratio(r.purchaseTotal + d.purchase, r.purchaseTotal);
-  const kInstall = ratio(r.installTotal + d.install, r.installTotal);
+  // ნაჩვენები მონტაჟის თვითღირებულება (გაყიდვების ხედში — გაყიდვების ტარიფით)
+  const instShown = byKey("install")?.rows.find(([, , b]) => b)?.[1] ?? r.installTotal;
+  const kInstallShown = ratio(instShown + d.install, instShown);
   const mk = byKey("markup");
   if (mk) {
     for (const [label, val, bold] of mk.rows) {
       if (bold) continue;
       const derived = label === LBL_EQ_MARKUP ? r.equipmentMarkup * kPurchase
-        : label === "მონტაჟის ფასნამატი" ? r.installMarkup * kInstall : val;
+        : label === "მონტაჟის ფასნამატი" ? val * kInstallShown : val;
       const v = manual[K(mk, label)] ?? derived;
       out[K(mk, label)] = v;
       d.markup += v - val;
@@ -486,6 +488,9 @@ export function buildReportBlocks(eco: ReturnType<typeof computeEconomics>, isFu
   const buf = isFull ? 0 : eco.report.salesGap;
   const bufM = isFull ? 0 : eco.report.salesGapMech;
   const bufE = isFull ? 0 : eco.report.salesGapElec;
+  // მონტაჟის ფასნამატი = ჯამი — მონტაჟის თვითღირებულება × მონტაჟის ფასნამატი % (ნაჩვენები მონტაჟიდან);
+  // სხვაობა დამატებით ხარჯებს აკლდება — საბოლოო ფასი უცვლელია.
+  const mkG = isFull ? 0 : eco.report.installMarkupSalesGap;
   return [
               { title: "შესყიდვის ხარჯები", blockKey: "purchase", rows: [
                 ["ქარხნული ფასი", eco.report.factoryTotal],
@@ -506,9 +511,9 @@ export function buildReportBlocks(eco: ReturnType<typeof computeEconomics>, isFu
               { title: "ფასნამატი", blockKey: "markup", rows: [
                 ["სულ თვითღირებულება", eco.report.costTotal + buf, true],
                 ["დანადგარის ფასნამატი", eco.report.equipmentMarkup],
-                ["მონტაჟის ფასნამატი", eco.report.installMarkup],
-                ["სულ ფასნამატი", eco.report.markupTotal, true],
-                ["ფასი დამატებითი ხარჯების გარეშე", eco.report.priceNoExtras + buf, true],
+                ["მონტაჟის ფასნამატი", eco.report.installMarkup + mkG],
+                ["სულ ფასნამატი", eco.report.markupTotal + mkG, true],
+                ["ფასი დამატებითი ხარჯების გარეშე", eco.report.priceNoExtras + buf + mkG, true],
               ]},
               { title: "დამატებითი ხარჯები", blockKey: "extras", rows: [
                 ["გაუთვალისწინებელი ხარჯი", eco.report.contingency + (isFull ? 0 : eco.report.contingencySalesGap)],
@@ -520,7 +525,7 @@ export function buildReportBlocks(eco: ReturnType<typeof computeEconomics>, isFu
                 ["გარანტიის ხარჯი", eco.report.warrantyCost],
                 ["უფასო სერვისი", eco.report.freeServiceCost],
                 ["გარანტიის თანხა (ჯამურად)", eco.report.guaranteeAmountCost],
-                ["ჯამი — დამატებითი ხარჯები", eco.report.extrasTotal - buf, true],
+                ["ჯამი — დამატებითი ხარჯები", eco.report.extrasTotal - buf - mkG, true],
               ]},
               isFull
                 ? { title: "საბოლოო ფასი", blockKey: "final", rows: [

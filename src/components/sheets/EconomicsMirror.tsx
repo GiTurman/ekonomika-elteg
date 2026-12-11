@@ -65,7 +65,7 @@ function EconomicsMirror() {
 
   // ---------- დეტალური ანგარიში: ხაზ-ხაზ გასწორებული ----------
   const sections = useMemo(() => {
-    const salesMargin = eco.totals.finalPrice ? eco.report.markupTotal / eco.totals.finalPrice : 0;
+    const salesMargin = eco.totals.finalPrice ? (eco.report.markupTotal + eco.report.installMarkupSalesGap) / eco.totals.finalPrice : 0;
     const head: Line[] = [
       { key: "h1", label: "საბოლოო საკონტრაქტო ფასი (დღგ-ით)", mine: eco.totals.finalPrice, sales: eco.totals.finalPrice, fmt: "usd", bold: true,
         kind: "same" },
@@ -144,11 +144,12 @@ function EconomicsMirror() {
                 const cost = total ? t.totalCost : r!.totalCost;
                 const buf = total ? eco.report.salesGap : r!.salesGap;
                 const mk = total ? t.markup : r!.markup;
+                const mkS = mk + (total ? eco.report.installMarkupSalesGap : r!.salesMarkupGap);
                 const pnv = total ? t.priceNoVat : r!.priceNoVat;
                 const vat = total ? t.vat : r!.vat;
                 const fin = total ? t.finalPrice : r!.finalPrice;
                 const mMine = total ? eco.report.totalMarginPct : r!.marginPct;
-                const mSales = total ? (t.finalPrice ? eco.report.markupTotal / t.finalPrice : 0) : r!.marginPct;
+                const mSales = total ? (t.finalPrice ? mkS / t.finalPrice : 0) : (r!.priceNoVat ? mkS / r!.priceNoVat : 0);
                 const costDiff = Math.abs(buf) > 0.005;
                 const cell = (v: number | null, f: "usd" | "pct", first = false, side = 0, hl = false) => (
                   <TableCell className={"text-right font-mono text-xs whitespace-nowrap " + (first ? (side === 0 ? "border-l-2 border-blue-300 " : "border-l-2 border-emerald-300 ") : "") + (v === null ? "text-muted-foreground " : "") + (hl ? "bg-amber-50 dark:bg-amber-950/30 font-semibold " : "")}>
@@ -162,7 +163,7 @@ function EconomicsMirror() {
                     {/* ჩემი: დღგ და საბოლოო ფასი არ ჩანს */}
                     {cell(cost, "usd", true, 0, costDiff)}{cell(mk, "usd")}{cell(pnv, "usd")}{cell(vat, "usd")}{cell(fin, "usd")}{cell(mMine, "pct", false, 0, mDiff)}
                     {/* გაყიდვები */}
-                    {cell(cost + buf, "usd", true, 1, costDiff)}{cell(mk, "usd")}{cell(pnv, "usd")}{cell(vat, "usd")}{cell(fin, "usd")}{cell(mSales, "pct", false, 1, mDiff)}
+                    {cell(cost + buf, "usd", true, 1, costDiff)}{cell(mkS, "usd", false, 1, costDiff)}{cell(pnv, "usd")}{cell(vat, "usd")}{cell(fin, "usd")}{cell(mSales, "pct", false, 1, mDiff)}
                   </TableRow>
                 );
               })}
