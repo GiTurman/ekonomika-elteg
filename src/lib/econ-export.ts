@@ -297,12 +297,13 @@ export async function exportToXlsx(state: AppState, opts: { isFull?: boolean } =
 
     // გაყიდვების ტარიფის ბუფერი: ფინანსებს — ფორმულით, სხვა როლებს — მხოლოდ თანხა
     const bufRes = u.floors * grossRes * (
-      Math.max((u.mechRateSalesGel ?? 0) - u.mechRateGel, 0) + Math.max((u.elecRateSalesGel ?? 0) - u.elecRateGel, 0));
+      Math.max((u.mechRateSalesGel ?? 0) - u.mechRateGel, 0) + Math.max((u.elecRateSalesGel ?? 0) - u.elecRateGel, 0))
+      * (1 + u.installMarkupPct) * (1 + u.contingencyPct);
     if (isFull) {
       setInput(wu.getCell(`${UC.mechS}${row}`), u.mechRateSalesGel ?? 0, FMT_DEC);
       setInput(wu.getCell(`${UC.elecS}${row}`), u.elecRateSalesGel ?? 0, FMT_DEC);
       setFormula(wu.getCell(`${UC.buf}${row}`),
-        `${UC.floors}${row}*GROSS*(MAX(${UC.mechS}${row}-${UC.mech}${row},0)+MAX(${UC.elecS}${row}-${UC.elec}${row},0))`,
+        `${UC.floors}${row}*GROSS*(MAX(${UC.mechS}${row}-${UC.mech}${row},0)+MAX(${UC.elecS}${row}-${UC.elec}${row},0))*(1+${UC.instMk}${row})*(1+${UC.cont}${row})`,
         bufRes, FMT_USD);
     } else {
       wu.getCell(`${UC.mechS}${row}`).border = BORDER;
@@ -449,7 +450,8 @@ export async function exportToXlsx(state: AppState, opts: { isFull?: boolean } =
     const H = rr.priceNoExtras;
     const cont = H * unit.contingencyPct;
     const bufRes = unit.floors * grossRes * (
-      Math.max((unit.mechRateSalesGel ?? 0) - unit.mechRateGel, 0) + Math.max((unit.elecRateSalesGel ?? 0) - unit.elecRateGel, 0));
+      Math.max((unit.mechRateSalesGel ?? 0) - unit.mechRateGel, 0) + Math.max((unit.elecRateSalesGel ?? 0) - unit.elecRateGel, 0))
+      * (1 + unit.installMarkupPct) * (1 + unit.contingencyPct);
     const ovh = H * (unit.overheadPct ?? 0) + bufRes;
     const fx = (unit.factoryPrice + bank) * unit.fxRiskPct;
     const misc = rr.extras - cont - ovh - fx;

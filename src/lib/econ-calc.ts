@@ -318,11 +318,15 @@ export function computeEconomics(state: AppState): FullEconomics {
   const bufGross = grossOf(f);
   // გაყიდვების ტარიფის ბუფერი per unit: (sales rate − real) × სართული × დარიცხვები.
   // მხოლოდ დადებითი (sales ≥ real); sales-განაკვეთის გარეშე default 0 → ქცევა უცვლელი.
+  // ფასში ბუფერს თან ახლავს მასზე მონტაჟის ფასნამატი და გაუთვალისწინებელი — ისე, რომ
+  // გაყიდვების ხედის ხაზების ჯამი (მონტაჟი გაყიდვების ტარიფით × ფასნამატი %, + გაუთვ. %)
+  // ზუსტად საბოლოო ფასს უდრიდეს.
+  const bufLoad = (u: Unit) => (1 + u.installMarkupPct) * (1 + u.contingencyPct);
   const salesBufferOf = (u: Unit) =>
     u.floors * bufGross * (
       Math.max((u.mechRateSalesGel ?? 0) - u.mechRateGel, 0) +
       Math.max((u.elecRateSalesGel ?? 0) - u.elecRateGel, 0)
-    );
+    ) * bufLoad(u);
 
   // ნიშნიანი სხვაობა — გაყიდვების ხედისთვის (მონტაჟი ყოველთვის გაყიდვების ტარიფით ჩანს).
   // უარყოფითი ნაწილი ფასს არ ამცირებს: ფასი რეალურ ტარიფზე რჩება, სხვაობა გაყიდვების
@@ -444,8 +448,8 @@ export function computeEconomics(state: AppState): FullEconomics {
     return s + H * u.contingencyPct;
   }, 0);
   const salesBuffer = units.reduce((s, u) => s + salesBufferOf(u), 0);
-  const salesBufferMech = units.reduce((s, u) => s + u.floors * bufGross * Math.max((u.mechRateSalesGel ?? 0) - u.mechRateGel, 0), 0);
-  const salesBufferElec = units.reduce((s, u) => s + u.floors * bufGross * Math.max((u.elecRateSalesGel ?? 0) - u.elecRateGel, 0), 0);
+  const salesBufferMech = units.reduce((s, u) => s + u.floors * bufGross * Math.max((u.mechRateSalesGel ?? 0) - u.mechRateGel, 0) * bufLoad(u), 0);
+  const salesBufferElec = units.reduce((s, u) => s + u.floors * bufGross * Math.max((u.elecRateSalesGel ?? 0) - u.elecRateGel, 0) * bufLoad(u), 0);
   const overhead = units.reduce((s, u) => {
     const D = purchaseCostOf(u);
     const E = installCostOf(u);
@@ -510,7 +514,7 @@ export function computeEconomics(state: AppState): FullEconomics {
     salesGapElec: units.reduce((s, u) => s + gapElecOf(u), 0),
     installMarkupSalesGap: units.reduce((s, u) => s + salesGapOf(u) * u.installMarkupPct, 0),
     contingencySalesGap: units.reduce((s, u) => s + salesGapOf(u) * (1 + u.installMarkupPct) * u.contingencyPct, 0),
-    salesGapNegative: units.reduce((s, u) => s + salesGapOf(u), 0) - salesBuffer,
+    salesGapNegative: units.reduce((s, u) => s + salesGapOf(u) - salesBufferOf(u) / bufLoad(u), 0),
     overheadPct: reportPriceNoExtras ? overhead / reportPriceNoExtras : 0,
     fxRisk,
     otherTotal,
