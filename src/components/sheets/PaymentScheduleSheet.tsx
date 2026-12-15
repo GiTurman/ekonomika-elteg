@@ -12,7 +12,15 @@ import { Plus, Trash2, Wand2 } from "lucide-react";
 
 export function PaymentScheduleSheet() {
   const { state, updatePayment, addTranche, removeTranche, updateTranche, addExpense, removeExpense, updateExpense, applySuggestedExpenses } = useEconStore();
-  const { isFull } = useAccessRole();
+  // ხედვა/რედაქტირება — „ლოგი" → ველების ხედვადობა / ველების უფლებები („გადახდის გრაფიკი" სექცია)
+  const { canEditField, canSeeField } = useAccessRole();
+  const perm = {
+    editAdvance: canEditField("pay.advance"),
+    editTranches: canEditField("pay.tranches"),
+    editExpenses: canEditField("pay.expenses"),
+    seeTranches: canSeeField("pay.tranches"),
+    seeExpenses: canSeeField("pay.expenses"),
+  };
   const eco = computeEconomics(state);
   const p = state.payment;
 
@@ -25,18 +33,18 @@ export function PaymentScheduleSheet() {
             <span className="text-sm">სრული საკონტრაქტო ფასი</span>
             <span className={"font-semibold " + computedCls}>{fmtUsd(eco.totals.finalPrice)}</span>
           </div>
-          <label className="grid gap-1"><span className="text-xs text-muted-foreground">მომწოდებლისთვის ავანსი, %</span>
-            {isFull ? (
+          {canSeeField("pay.advance") && <label className="grid gap-1"><span className="text-xs text-muted-foreground">მომწოდებლისთვის ავანსი, %</span>
+            {perm.editAdvance ? (
               <PercentInput value={p.procurementAdvancePct} onChange={(v) => updatePayment({ procurementAdvancePct: v })} />
             ) : (
               <div className={"h-8 flex items-center font-mono px-2 " + computedCls}>{fmtPct(p.procurementAdvancePct)}</div>
             )}
-          </label>
+          </label>}
         </CardContent>
       </Card>
 
       <ScenarioCard
-        which="A" title={p.scenarioA.name} scenario={p.scenarioA} report={eco.scenarioA} isFull={isFull}
+        which="A" title={p.scenarioA.name} scenario={p.scenarioA} report={eco.scenarioA} {...perm}
         onAddTranche={() => addTranche("A")} onRemoveTranche={(i) => removeTranche("A", i)} onUpdateTranche={(i, patch) => updateTranche("A", i, patch)}
         onAddExpense={(after) => addExpense("A", after)} onRemoveExpense={(i) => removeExpense("A", i)} onUpdateExpense={(i, patch) => updateExpense("A", i, patch)}
         onAutoFill={() => applySuggestedExpenses("A")}
@@ -46,7 +54,7 @@ export function PaymentScheduleSheet() {
 }
 
 function ScenarioCard({
-  which, title, scenario, report, isFull,
+  which, title, scenario, report, editTranches, editExpenses, seeTranches, seeExpenses,
   onAddTranche, onRemoveTranche, onUpdateTranche,
   onAddExpense, onRemoveExpense, onUpdateExpense, onAutoFill,
 }: {
@@ -54,7 +62,10 @@ function ScenarioCard({
   title: string;
   scenario: PaymentScenario;
   report: PaymentReport;
-  isFull: boolean;
+  editTranches: boolean;
+  editExpenses: boolean;
+  seeTranches: boolean;
+  seeExpenses: boolean;
   onAddTranche: () => void;
   onRemoveTranche: (i: number) => void;
   onUpdateTranche: (i: number, patch: { label?: string; pct?: number }) => void;
@@ -70,10 +81,10 @@ function ScenarioCard({
       <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
       <CardContent className="space-y-5">
         {/* ტრანშები — რაოდენობა და პროცენტები ხელით */}
-        <div>
+        {seeTranches && (<div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium">ტრანშები</span>
-            {isFull && (
+            {editTranches && (
               <Button size="sm" variant="outline" onClick={onAddTranche}>
                 <Plus className="h-3.5 w-3.5 mr-1" /> ტრანშის დამატება
               </Button>
@@ -85,26 +96,26 @@ function ScenarioCard({
                 <TableHead>ტრანში</TableHead>
                 <TableHead className="text-right">% კონტრაქტიდან</TableHead>
                 <TableHead className="text-right">თანხა</TableHead>
-                {isFull && <TableHead />}
+                {editTranches && <TableHead />}
               </TableRow>
             </TableHeader>
             <TableBody>
               {report.tranches.map((tr, i) => (
                 <TableRow key={i}>
                   <TableCell className="p-1">
-                    {isFull ? (
+                    {editTranches ? (
                       <TextInput value={tr.label} onChange={(v) => onUpdateTranche(i, { label: v })} />
                     ) : tr.label}
                   </TableCell>
                   <TableCell className="p-1 w-32">
-                    {isFull ? (
+                    {editTranches ? (
                       <PercentInput value={tr.pct} onChange={(v) => onUpdateTranche(i, { pct: v })} />
                     ) : (
                       <div className={"text-right " + computedCls}>{fmtPct(tr.pct)}</div>
                     )}
                   </TableCell>
                   <TableCell className={"text-right " + computedCls}>{fmtUsd(tr.amount)}</TableCell>
-                  {isFull && (
+                  {editTranches && (
                     <TableCell className="p-1 w-10">
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onRemoveTranche(i)} disabled={report.tranches.length <= 1}>
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -117,18 +128,18 @@ function ScenarioCard({
                 <TableCell className="font-medium">ჯამი</TableCell>
                 <TableCell className={"text-right font-semibold " + (pctOk ? "text-emerald-600" : "text-destructive")}>{fmtPct(report.pctSum)}</TableCell>
                 <TableCell className={"text-right " + computedCls}>{fmtUsd(report.tranches.reduce((s, t) => s + t.amount, 0))}</TableCell>
-                {isFull && <TableCell />}
+                {editTranches && <TableCell />}
               </TableRow>
             </TableBody>
           </Table>
           {!pctOk && <p className="text-xs text-destructive mt-1">ტრანშების ჯამი 100%-ს არ უტოლდება — გადაამოწმეთ პროცენტები.</p>}
-        </div>
+        </div>)}
 
         {/* გასავლები — თავისუფლად რედაქტირებადი, მხოლოდ ფინანსებისთვის */}
-        <div>
+        {seeExpenses && (<div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium">ფულადი ნაკადი (ტრანშების მიღება + გასავლები)</span>
-            {isFull && (
+            {editExpenses && (
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={onAutoFill}>
                   <Wand2 className="h-3.5 w-3.5 mr-1" /> ავტომატური შევსება
@@ -162,10 +173,10 @@ function ScenarioCard({
               </TableRow>
             </TableBody>
           </Table>
-        </div>
+        </div>)}
 
         {/* გასავლების რედაქტორი — მხოლოდ ფინანსებისთვის: ლეიბლი, თანხა, რომელი ტრანშის შემდეგ */}
-        {isFull && (
+        {editExpenses && seeExpenses && (
           <div>
             <span className="text-sm font-medium">გასავლების რედაქტირება</span>
             <Table className="mt-2">
