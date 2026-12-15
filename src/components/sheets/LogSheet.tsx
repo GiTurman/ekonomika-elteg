@@ -18,6 +18,8 @@ import { logActivity } from "@/lib/activityLog";
 import { loadPipelineNorms, savePipelineNorms, PROJECT_SIZES, DEFAULT_PIPELINE_NORMS, type PipelineNorms } from "@/lib/pipelineNorms";
 
 const NON_FULL_ROLES: AccessRole[] = ["commercial", "sales", "sales_head", "technical", "accounting", "procurement", "administration"];
+// გვერდების ხედვადობის პანელში — გენ. დირექტორიც (ველების პანელებში არა: ის ყველა ველს ხედავს, ვერაფერს ცვლის)
+const PAGE_ROLES: AccessRole[] = [...NON_FULL_ROLES, "gen_director"];
 
 function DropdownOptionsPanel() {
   const { actorName, role: myRole } = useAccessRole();
@@ -192,14 +194,14 @@ function PagePermissionsPanel() {
           <TableHeader>
             <TableRow className="text-xs">
               <TableHead>გვერდი</TableHead>
-              {NON_FULL_ROLES.map((r) => <TableHead key={r} className="text-center">{ROLE_LABEL[r]}</TableHead>)}
+              {PAGE_ROLES.map((r) => <TableHead key={r} className="text-center">{ROLE_LABEL[r]}</TableHead>)}
             </TableRow>
           </TableHeader>
           <TableBody>
             {perms.map((perm) => (
               <TableRow key={perm.pageKey}>
                 <TableCell className="text-sm font-medium">{perm.label}</TableCell>
-                {NON_FULL_ROLES.map((r) => (
+                {PAGE_ROLES.map((r) => (
                   <TableCell key={r} className="text-center p-1">
                     <Checkbox checked={perm.allowedRoles.includes(r)} onCheckedChange={() => toggleRole(perm, r)} />
                   </TableCell>
@@ -207,7 +209,7 @@ function PagePermissionsPanel() {
               </TableRow>
             ))}
             {perms.length === 0 && !loading && (
-              <TableRow><TableCell colSpan={NON_FULL_ROLES.length + 1} className="text-center text-sm text-muted-foreground py-6">გვერდები არ არის რეგისტრირებული.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={PAGE_ROLES.length + 1} className="text-center text-sm text-muted-foreground py-6">გვერდები არ არის რეგისტრირებული.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
