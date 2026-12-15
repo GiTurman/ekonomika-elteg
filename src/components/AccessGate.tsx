@@ -103,7 +103,11 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
 
   const canViewPage = (pageKey: string): boolean => {
     if (user.role === "full") return true; // ფინანსები ყოველთვის ხედავს ყველა გვერდს
-    if (user.role === "gen_director") return GEN_DIRECTOR_PAGES.has(pageKey);
+    if (user.role === "gen_director") {
+      if (GEN_DIRECTOR_PAGES.has(pageKey)) return true;
+      const p = pagePerms.find((x) => x.pageKey === pageKey);
+      return !!p && p.allowedRoles.includes("gen_director"); // ჩანაწერის გარეშე — დამალული
+    }
     const perm = pagePerms.find((p) => p.pageKey === pageKey);
     if (!perm) {
       // "ანალიტიკა მუშა" — მუშა/დაუმთავრებელი მონაცემებია; სანამ ცალსახად არ
