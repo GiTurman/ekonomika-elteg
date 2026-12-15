@@ -37,9 +37,9 @@ function rowToUser(row: any): AppUser {
 
 // გაყიდვების როლები — „გაყიდვები" და „გაყიდვები-უფროსი" (უფროსი ხედავს ყველა
 // მენეჯერის ნამუშევარს; სიებში/ჩამონათვალებში ორივე გამყიდველად ითვლება).
-// გენერალური დირექტორი — მხოლოდ ნახვა: ეკონომიკა (სრული ხედი), შედარება, არქივი,
-// VS ფაქტი, პაიპლაინი/ფორმა 505, ლოგი, სანაგვე. რედაქტირება/წაშლა/აღდგენა — არა.
-export const GEN_DIRECTOR_PAGES = new Set(["economics", "comparison", "archive", "vs_actual", "pipeline", "log", "trash"]);
+// გენერალური დირექტორი — მხოლოდ ნახვა (რედაქტირება/წაშლა/აღდგენა — არა). გვერდები იმართება
+// „ლოგი" → „გვერდების ხედვადობა" პანელიდან; ლოგი და სანაგვე მას ყოველთვის უჩანს.
+export const GEN_DIRECTOR_PAGES = new Set(["log", "trash"]);
 export const isDirectorRole = (r: string | undefined | null): boolean => r === "gen_director";
 
 export const isSalesRole = (r: string | undefined | null): boolean => r === "sales" || r === "sales_head";
