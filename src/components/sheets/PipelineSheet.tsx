@@ -116,6 +116,15 @@ const projYear = (p: { year?: number | string; contractDate?: string }) => {
   if (/^\d{4}$/.test(y)) return y;
   return p.contractDate ? p.contractDate.substring(0, 4) : String(new Date().getFullYear());
 };
+// პერიოდის ველები: კვარტალი — ველი „კვარტალი" (თუ ცარიელია, დაკონტრაქტების თარიღიდან);
+// თვე — დაკონტრაქტების თარიღის თვე (თარიღის გარეშე პროექტი თვის ფილტრში არ ხვდება).
+const projMonth = (p: { contractDate?: string }) => (p.contractDate && /^\d{4}-\d{2}/.test(p.contractDate) ? p.contractDate.substring(5, 7) : '');
+const projQuarter = (p: { quarter?: string; contractDate?: string }) => {
+  if (p.quarter) return p.quarter;
+  const m = Number(projMonth(p));
+  return m ? 'Q' + Math.ceil(m / 3) : '';
+};
+const quarterOfMonth = (mm: string) => 'Q' + Math.ceil(Number(mm) / 3);
 const MONTHS = ['იანვარი','თებერვალი','მარტი','აპრილი','მაისი','ივნისი','ივლისი','აგვისტო','სექტემბერი','ოქტომბერი','ნოემბერი','დეკემბერი'];
 // პროექტის წყარო — ბონუსების დასათვლელად: ვინ მოიძია პროექტი.
 const SOURCES = ['საკუთარი მოძიება', 'მენეჯმენტის გადაცემული'];
@@ -301,8 +310,8 @@ const pctCell = (fact: number, plan: number) =>
 
 type RepRef = { id: string; name: string };
 
-function RepPlanTable({ projects, plans, plansError, reps, year }: {
-  projects: Project[]; plans: SalesPlan[]; plansError: boolean; reps: RepRef[]; year: number;
+function RepPlanTable({ projects, plans, plansError, reps, year, quarters = [1, 2, 3, 4] }: {
+  projects: Project[]; plans: SalesPlan[]; plansError: boolean; reps: RepRef[]; year: number; quarters?: number[];
 }) {
   const [scope, setScope] = useState<PlanScope>('overall');
   const yearProjects = projects.filter((p) => isContracted(p) && projYear(p) === String(year));
@@ -368,15 +377,15 @@ function RepPlanTable({ projects, plans, plansError, reps, year }: {
                 const plan = planFor(g.ids, i + 1);
                 const fact = factFor(g.names, q);
                 cPlan += plan; cFact += fact;
-                return { q, plan, fact, cPlan, cFact };
-              });
+                return { q, plan, fact, cPlan, cFact, qi: i + 1 };
+              }).filter((r) => quarters.includes(r.qi));
               const rowCls = g.total ? 'bg-slate-100/70 font-semibold text-slate-900' : 'text-slate-700';
               return (
                 <React.Fragment key={g.key}>
                   {rows.map((r, i) => (
                     <tr key={r.q} className={'border-b border-slate-100 ' + rowCls}>
                       {i === 0 && (
-                        <td rowSpan={5} className={'px-4 py-2 align-top border-r border-slate-200 font-semibold ' + (g.total ? 'text-slate-900' : 'text-slate-800')}>
+                        <td rowSpan={rows.length + 1} className={'px-4 py-2 align-top border-r border-slate-200 font-semibold ' + (g.total ? 'text-slate-900' : 'text-slate-800')}>
                           {g.label}
                         </td>
                       )}
@@ -542,8 +551,8 @@ const METRIC_LABEL: Record<Metric, string> = {
   hitachi: 'ჰიტაჩი ↔ ჰიტაჩის გეგმა',
 };
 
-function RepPipelineDashboard({ projects, managers, planUsers, plans, year }: {
-  projects: Project[]; managers: string[]; planUsers: RepRef[]; plans: SalesPlan[]; year: number;
+function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quarters = [1, 2, 3, 4] }: {
+  projects: Project[]; managers: string[]; planUsers: RepRef[]; plans: SalesPlan[]; year: number; quarters?: number[];
 }) {
   const [selected, setSelected] = useState<Set<ProbBucket>>(new Set(PROB_BUCKETS));
   const [metric, setMetric] = useState<Metric>('overall');
@@ -564,7 +573,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year }: {
 
   const planOf = (manager: string) => {
     const ids = planUsers.filter((u) => managerMatches(manager, u.name)).map((u) => u.id);
-    return plans.filter((pl) => pl.year === year && pl.scope === metric && ids.includes(pl.salesPersonId))
+    return plans.filter((pl) => pl.year === year && quarters.includes(pl.quarter) && pl.scope === metric && ids.includes(pl.salesPersonId))
       .reduce((a, pl) => a + pl.planUsd, 0);
   };
 
@@ -783,6 +792,15 @@ export function PipelineSheet() {
   const [filterYear, setFilterYear] = useState<string>('2026');
   const [filterQuarter, setFilterQuarter] = useState<string>('all');
   const [filterMonth, setFilterMonth] = useState<string>('all');
+  // საერთო პერიოდის ფილტრი — სამივე გვერდზე (დაშბორდი 1, დაშბორდი 2, ფორმა 505)
+  const inYear = useCallback((p: any) => filterYear === 'all' || projYear(p) === filterYear, [filterYear]);
+  const inPeriod = useCallback((p: any) =>
+    inYear(p)
+    && (filterQuarter === 'all' || projQuarter(p) === filterQuarter)
+    && (filterMonth === 'all' || projMonth(p) === filterMonth),
+  [inYear, filterQuarter, filterMonth]);
+  const qSelAll = filterQuarter === 'all' ? [1, 2, 3, 4] : [Number(filterQuarter.slice(1))];
+  const planYearSel = filterYear === 'all' ? new Date().getFullYear() : Number(filterYear);
   const { projects: allProjects, setProjects: setAllProjects, loading } = usePipelineProjects();
   const { isFull, role, actorName } = useAccessRole();
   // გაყიდვების წარმომადგენელი ხედავს მხოლოდ საკუთარ პროექტებს (მენეჯერი = ის).
@@ -839,8 +857,6 @@ export function PipelineSheet() {
   const [formData, setFormData] = useState<any>({});
   const [formaSearch, setFormaSearch] = useState('');
   const [formaFilterManager, setFormaFilterManager] = useState('all');
-  const [formaFilterYear, setFormaFilterYear] = useState('all');
-  const [formaFilterQuarter, setFormaFilterQuarter] = useState('all');
   const [formaFilterStatus, setFormaFilterStatus] = useState('all');
   const [formaFilterSource, setFormaFilterSource] = useState('all');
   const [formaFilterSize, setFormaFilterSize] = useState('all');
@@ -849,8 +865,7 @@ export function PipelineSheet() {
     return projects.filter(proj => {
       let match = true;
       if (formaFilterManager !== 'all' && proj.manager !== formaFilterManager) match = false;
-      if (formaFilterYear !== 'all' && projYear(proj) !== formaFilterYear) match = false;
-      if (formaFilterQuarter !== 'all' && proj.quarter !== formaFilterQuarter) match = false;
+      if (!inPeriod(proj)) match = false;
       if (formaFilterStatus === 'grp_plus') { if (!isPlus(proj)) match = false; }
       else if (formaFilterStatus === 'grp_minus') { if (!isMinus(proj)) match = false; }
       else if (formaFilterStatus === 'lost') { if (!isLost(proj)) match = false; }
@@ -866,7 +881,7 @@ export function PipelineSheet() {
       }
       return match;
     });
-  }, [projects, formaSearch, formaFilterManager, formaFilterYear, formaFilterQuarter, formaFilterStatus, formaFilterSource, formaFilterSize]);
+  }, [projects, formaSearch, formaFilterManager, inPeriod, formaFilterStatus, formaFilterSource, formaFilterSize]);
 
   const removeRow = (id: string) => {
     if(window.confirm('ნამდვილად გსურთ წაშლა? ჩანაწერი სანაგვეში გადავა.')) {
@@ -919,83 +934,74 @@ export function PipelineSheet() {
         </div>
       </header>
 
+      {/* პერიოდის ფილტრი — საერთოა სამივე გვერდისთვის */}
+      <div className="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap gap-4 items-end">
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">წელი</label>
+          <select value={filterYear} onChange={e => setFilterYear(e.target.value)} className="px-4 py-2 border border-slate-200 rounded-md text-sm bg-slate-50 hover:bg-white focus:border-slate-300 transition-colors outline-none cursor-pointer text-slate-700 font-medium">
+            <option value="all">ყველა</option>
+            {Array.from(new Set([...YEAR_OPTIONS, ...projects.map((x) => projYear(x))])).sort().map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">კვარტალი</label>
+          <select value={filterQuarter} onChange={e => {
+            const q = e.target.value;
+            setFilterQuarter(q);
+            // არჩეული თვე სხვა კვარტალს თუ ეკუთვნის — თვის ფილტრი იხსნება
+            if (q !== 'all' && filterMonth !== 'all' && quarterOfMonth(filterMonth) !== q) setFilterMonth('all');
+          }} className="px-4 py-2 border border-slate-200 rounded-md text-sm bg-slate-50 hover:bg-white focus:border-slate-300 transition-colors outline-none cursor-pointer text-slate-700 font-medium">
+            <option value="all">ყველა</option>
+            <option value="Q1">Q1</option>
+            <option value="Q2">Q2</option>
+            <option value="Q3">Q3</option>
+            <option value="Q4">Q4</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">თვე (დაკონტრაქტების)</label>
+          <select value={filterMonth} onChange={e => {
+            const m = e.target.value;
+            setFilterMonth(m);
+            if (m !== 'all') setFilterQuarter(quarterOfMonth(m)); // თვე → მისი კვარტალი
+          }} className="px-4 py-2 border border-slate-200 rounded-md text-sm bg-slate-50 hover:bg-white focus:border-slate-300 transition-colors outline-none cursor-pointer text-slate-700 font-medium">
+            <option value="all">ყველა</option>
+            {MONTHS.map((name, i) => {
+              const mm = String(i + 1).padStart(2, '0');
+              if (filterQuarter !== 'all' && quarterOfMonth(mm) !== filterQuarter) return null;
+              return <option key={mm} value={mm}>{name}</option>;
+            })}
+          </select>
+        </div>
+        {(filterYear !== String(new Date().getFullYear()) || filterQuarter !== 'all' || filterMonth !== 'all') && (
+          <button onClick={() => { setFilterYear(String(new Date().getFullYear())); setFilterQuarter('all'); setFilterMonth('all'); }}
+            className="px-3 py-2 text-xs text-blue-600 hover:underline">ფილტრის გასუფთავება</button>
+        )}
+        <span className="text-xs text-slate-400 ml-auto">თვის ფილტრი — დაკონტრაქტების თარიღით (თარიღის გარეშე პროექტები არ ჩანს)</span>
+      </div>
+
       {/* DYNAMIC CONTENT AREA */}
       {activeTab === 'dashboard' ? (
         <main className="flex-1 overflow-auto bg-[#f8f9fc] p-6 lg:p-8 text-gray-800">
           <div className="max-w-7xl mx-auto space-y-6">
             
-            {/* FILTERS */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm flex flex-wrap gap-4 items-end justify-between">
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">წელი</label>
-                <select value={filterYear} onChange={e => setFilterYear(e.target.value)} className="px-4 py-2 border border-slate-200 rounded-md text-sm bg-slate-50 hover:bg-white focus:border-slate-300 transition-colors outline-none cursor-pointer text-slate-700 font-medium">
-                  <option value="2024">2024</option>
-                  <option value="2025">2025</option>
-                  <option value="2026">2026</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">კვარტალი</label>
-                <select value={filterQuarter} onChange={e => setFilterQuarter(e.target.value)} className="px-4 py-2 border border-slate-200 rounded-md text-sm bg-slate-50 hover:bg-white focus:border-slate-300 transition-colors outline-none cursor-pointer text-slate-700 font-medium">
-                  <option value="all">ყველა</option>
-                  <option value="Q1">Q1</option>
-                  <option value="Q2">Q2</option>
-                  <option value="Q3">Q3</option>
-                  <option value="Q4">Q4</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">თვე</label>
-                <select value={filterMonth} onChange={e => setFilterMonth(e.target.value)} className="px-4 py-2 border border-slate-200 rounded-md text-sm bg-slate-50 hover:bg-white focus:border-slate-300 transition-colors outline-none cursor-pointer text-slate-700 font-medium">
-                  <option value="all">ყველა</option>
-                  <option value="01">იანვარი</option>
-                  <option value="02">თებერვალი</option>
-                  <option value="03">მარტი</option>
-                  <option value="04">აპრილი</option>
-                  <option value="05">მაისი</option>
-                  <option value="06">ივნისი</option>
-                  <option value="07">ივლისი</option>
-                  <option value="08">აგვისტო</option>
-                  <option value="09">სექტემბერი</option>
-                  <option value="10">ოქტომბერი</option>
-                  <option value="11">ნოემბერი</option>
-                  <option value="12">დეკემბერი</option>
-                </select>
-              </div>
-            </div>
-
             {(() => {
-              // Filtering Logic
-              let dashProjects = projects.filter(p => {
-                let match = true;
-                // თარიღი არ აქვს (ფორმა 505 — მიმდინარე წლის პაიპლაინი) → მიმდინარე წელი
-                const y = projYear(p);
-                let m = 'all';
-                if(p.contractDate) {
-                  m = p.contractDate.substring(5, 7);
-                }
-                
-                if (filterYear !== 'all' && y !== filterYear) match = false;
-                if (filterMonth !== 'all' && m !== filterMonth) match = false;
-                if (filterQuarter !== 'all' && p.quarter !== filterQuarter) match = false;
-                
-                return match;
-              });
+              // პერიოდის ფილტრი (წელი / კვარტალი / თვე)
+              let dashProjects = projects.filter(inPeriod);
 
-              // Also we need annual projects for the tables which are mostly YTD/Quarterly static
-              // For demonstration, we use all projects as the annual dataset
-              const annualProjects = projects;
+              // გრაფიკები კვარტლების მიხედვით — არჩეული წლის პროექტები
+              const annualProjects = projects.filter(inYear);
 
               // Top KPIs
               // გეგმა — sales_plans-იდან (არჩეული წლის); თუ გეგმა არ არის შეყვანილი, ძველი ნორმატივი
-              const planYear = filterYear === 'all' ? new Date().getFullYear() : Number(filterYear);
+              const planYear = planYearSel;
               const planQ = (qi: number, scope: PlanScope) =>
                 plans.filter((pl) => pl.year === planYear && pl.quarter === qi && pl.scope === scope).reduce((a, pl) => a + pl.planUsd, 0);
               const hasPlanOverall = [1, 2, 3, 4].some((qi) => planQ(qi, 'overall') > 0);
               const hasPlanKlee = [1, 2, 3, 4].some((qi) => planQ(qi, 'kleemann') > 0);
               const qPlanOverall = (qi: number) => (hasPlanOverall ? planQ(qi, 'overall') : 140000);
               const qPlanKlee = (qi: number) => (hasPlanKlee ? planQ(qi, 'kleemann') : 260000);
-              const qSel = filterQuarter === 'all' ? [1, 2, 3, 4] : [Number(filterQuarter.slice(1))];
+              const qSel = qSelAll;
 
               const totalRevenue = dashProjects.filter(p => p.status === 'დაკონტრაქტებული').reduce((sum, p) => sum + (p.revenue || 0), 0);
               const targetRevenue = qSel.reduce((a, qi) => a + qPlanOverall(qi), 0);
@@ -1013,8 +1019,8 @@ export function PipelineSheet() {
 
               // Trend data for charts
               const trendData = ['Q1', 'Q2', 'Q3', 'Q4'].map(q => {
-                 let fact = Math.round(annualProjects.filter(p => p.quarter === q && p.status === 'დაკონტრაქტებული').reduce((s, p) => s + (p.revenue || 0), 0));
-                 let kleeFact = Math.round(annualProjects.filter(p => p.quarter === q && p.status === 'დაკონტრაქტებული').reduce((s, p) => s + (p.kleemannValue || 0), 0));
+                 let fact = Math.round(annualProjects.filter(p => projQuarter(p) === q && p.status === 'დაკონტრაქტებული' && (filterMonth === 'all' || projMonth(p) === filterMonth)).reduce((s, p) => s + (p.revenue || 0), 0));
+                 let kleeFact = Math.round(annualProjects.filter(p => projQuarter(p) === q && p.status === 'დაკონტრაქტებული' && (filterMonth === 'all' || projMonth(p) === filterMonth)).reduce((s, p) => s + (p.kleemannValue || 0), 0));
                  const qi = Number(q.slice(1));
                  return { name: q, 'საერთო ფაქტი': fact, 'კლემანი ფაქტი': kleeFact, 'საერთო გეგმა': qPlanOverall(qi), 'კლემანი გეგმა': qPlanKlee(qi) };
               });
@@ -1116,10 +1122,10 @@ export function PipelineSheet() {
                   <div className="space-y-6">
                     
                     {/* წარმომადგენლების გეგმა/შესრულება — კვარტალური და ნაზარდი */}
-                    <RepPlanTable projects={projects} plans={plans} plansError={plansError} reps={planReps} year={planYear} />
+                    <RepPlanTable projects={filterMonth === 'all' ? projects : projects.filter(inPeriod)} plans={plans} plansError={plansError} reps={planReps} year={planYear} quarters={qSel} />
 
                     {/* მუშა პროექტები ზომის მიხედვით */}
-                    <WorkingBySizeTable projects={projects} reps={managerOptions} norms={norms} />
+                    <WorkingBySizeTable projects={projects.filter(inPeriod)} reps={managerOptions} norms={norms} />
 
                     {/* Quarterly Overalls */}
                     {(() => {
@@ -1127,8 +1133,8 @@ export function PipelineSheet() {
                       const qData = quarters.map((q) => {
                         const planTotal = qPlanOverall(Number(q.slice(1)));
                         const planKleemann = qPlanKlee(Number(q.slice(1)));
-                        const factTotal = Math.round(annualProjects.filter(p => p.quarter === q && p.status === 'დაკონტრაქტებული').reduce((s, p) => s + (p.revenue || 0), 0));
-                        const factKleemann = Math.round(annualProjects.filter(p => p.quarter === q && p.status === 'დაკონტრაქტებული').reduce((s, p) => s + (p.kleemannValue || 0), 0));
+                        const factTotal = Math.round(annualProjects.filter(p => projQuarter(p) === q && p.status === 'დაკონტრაქტებული' && (filterMonth === 'all' || projMonth(p) === filterMonth)).reduce((s, p) => s + (p.revenue || 0), 0));
+                        const factKleemann = Math.round(annualProjects.filter(p => projQuarter(p) === q && p.status === 'დაკონტრაქტებული' && (filterMonth === 'all' || projMonth(p) === filterMonth)).reduce((s, p) => s + (p.kleemannValue || 0), 0));
                         return { 
                           q, planTotal, planKleemann, factTotal, factKleemann,
                           devTotal: factTotal - planTotal, 
@@ -1275,11 +1281,12 @@ export function PipelineSheet() {
 
             {/* წარმომადგენლების პაიპლაინი — ზომა / ბრენდი / ალბათობა vs გეგმა */}
             <RepPipelineDashboard
-              projects={projects}
+              projects={projects.filter((p) => (filterQuarter === 'all' || projQuarter(p) === filterQuarter) && (filterMonth === 'all' || projMonth(p) === filterMonth))}
               managers={managerOptions}
               planUsers={planReps}
               plans={plans}
-              year={new Date().getFullYear()}
+              year={planYearSel}
+              quarters={qSelAll}
             />
             
             {(() => {
@@ -1287,7 +1294,7 @@ export function PipelineSheet() {
               const reps = managerOptions;
               
               const funnelData = reps.map(rep => {
-                const repProj = projects.filter(p => managerMatches(p.manager, rep));
+                const repProj = projects.filter(p => inPeriod(p) && managerMatches(p.manager, rep));
                 
                 // Funnel counts
                 const registered = repProj.length;
@@ -1318,7 +1325,7 @@ export function PipelineSheet() {
 
               // Status Distribution Data
               const statusCounts: Record<string, number> = {};
-              projects.forEach(p => {
+              projects.filter(inPeriod).forEach(p => {
                 const sk = isLost(p) ? "წაგებული" : p.status;
                 statusCounts[sk] = (statusCounts[sk] || 0) + 1;
               });
@@ -1330,7 +1337,7 @@ export function PipelineSheet() {
               const stageTimeSum: Record<string, number> = {};
               const stageTimeCount: Record<string, number> = {};
               
-              projects.forEach(p => {
+              projects.filter(inPeriod).forEach(p => {
                 if(p.statusHistory && p.statusHistory.length > 1) {
                   for(let i=0; i<p.statusHistory.length - 1; i++) {
                     const stage = p.statusHistory[i].status;
@@ -1485,25 +1492,6 @@ export function PipelineSheet() {
                 >
                   <option value="all">ყველა მენეჯერი</option>
                   {managerOptions.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-                <select 
-                  value={formaFilterYear} 
-                  onChange={(e) => setFormaFilterYear(e.target.value)}
-                  className=" border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 text-xs rounded-md shadow-sm px-2 py-1.5 focus:outline-none focus:border-slate-400 appearance-none"
-                >
-                  <option value="all">ყველა წელი</option>
-                  {Array.from(new Set([...YEAR_OPTIONS, ...projects.map((x) => projYear(x))])).sort().map((y) => <option key={y} value={y}>{y}</option>)}
-                </select>
-                <select 
-                  value={formaFilterQuarter} 
-                  onChange={(e) => setFormaFilterQuarter(e.target.value)}
-                  className=" border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 text-xs rounded-md shadow-sm px-2 py-1.5 focus:outline-none focus:border-slate-400 appearance-none"
-                >
-                  <option value="all">ყველა კვარტალი</option>
-                  <option value="Q1">Q1</option>
-                  <option value="Q2">Q2</option>
-                  <option value="Q3">Q3</option>
-                  <option value="Q4">Q4</option>
                 </select>
                 <select 
                   value={formaFilterStatus} 
