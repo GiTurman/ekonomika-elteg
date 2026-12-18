@@ -9,7 +9,7 @@ import { allocateProjectCosts, clampEquipmentMarkup } from "@/lib/econ-calc";
 import { EQUIPMENT_CATEGORY_LABEL, EQUIPMENT_CATEGORY_PREFIX, PROJECT_STATUS_LABEL, type EquipmentCategory, type ProjectStatus, type Unit } from "@/lib/econ-types";
 import { Plus, Trash2 } from "lucide-react";
 import { logActivity } from "@/lib/activityLog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listDropdownOptions } from "@/lib/dropdownOptions";
 import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { listTariffRules, findMatchingLiftRule, type TariffRule } from "@/lib/installTariffRules";
@@ -75,7 +75,9 @@ export function ProjectDataSheet() {
   const alloc = allocateProjectCosts(state);
   // დაწყების თარიღს პარტნიორი ავსებს პირველად; ერთხელ შევსების შემდეგ
   // მის შესწორებას მხოლოდ ფინანსები ახერხებს.
-  const canEditStartDate = isFull || !p.startDate;
+  // დაწყების თარიღი — კორექტირება ყველას („ლოგი" → ველების უფლებები: project.startDate), ყოველი ცვლილება ილოგება
+  const canEditStartDate = canEditField("project.startDate");
+  const startDateAtFocus = useRef<string>("");
   const visibleUnitCols = UNIT_COLS.filter((c) => canSeeField("unit." + c.key));
   const visibleFinCols = UNIT_FINANCIAL_COLS.filter((c) => canSeeField("unit." + c.key));
   const visibleRateCols = UNIT_RATE_COLS.filter((c) => canSeeField("unit." + c.key) && (isFull || (c.key !== "mechRateSalesGel" && c.key !== "elecRateSalesGel")));
@@ -237,10 +239,15 @@ export function ProjectDataSheet() {
           <TextInput value={p.leadSource} onChange={(v) => updateProject({ leadSource: v })} /></label>
           <label className="grid gap-1">
             <span className="text-xs text-muted-foreground">
-              პროექტზე მუშაობის დაწყების თარიღი{!canEditStartDate && " (კორექტირება — მხოლოდ ფინანსები)"}
+              პროექტზე მუშაობის დაწყების თარიღი <span className="text-[10px]">(ცვლილებები ილოგება)</span>
             </span>
             {canEditStartDate ? (
-              <TextInput value={p.startDate} onChange={(v) => updateProject({ startDate: v })} placeholder="წწწწ-თთ-დდ" />
+              <TextInput value={p.startDate} onChange={(v) => updateProject({ startDate: v })} placeholder="წწწწ-თთ-დდ"
+                onFocus={() => { startDateAtFocus.current = p.startDate ?? ""; }}
+                onBlur={(e) => {
+                  const before = startDateAtFocus.current, after = e.currentTarget.value;
+                  if (before !== after) logActivity(actorName, role, "დაწყების თარიღის შეცვლა", `${p.projectName || "პროექტი"}: ${before || "—"} → ${after || "—"}`);
+                }} />
             ) : (
               <div className={"h-9 flex items-center px-3 rounded-md border bg-muted/30 " + computedCls}>{p.startDate}</div>
             )}

@@ -1,4 +1,4 @@
-import { useEffect, useState, Fragment } from "react";
+import { useEffect, useMemo, useState, Fragment } from "react";
 import { listActivityLog, type ActivityLogEntry } from "@/lib/activityLog";
 import { listUsersAdmin, createUser, updateUser, deleteUser, ROLE_LABEL, type AppUser, type AccessRole } from "@/lib/access";
 import { listFieldPermissions, updateFieldPermission, type FieldPermission } from "@/lib/fieldPermissions";
@@ -635,7 +635,7 @@ export function LogSheet() {
     setLoading(true);
     setError(null);
     try {
-      setEntries(await listActivityLog());
+      setEntries(await listActivityLog(3000));
     } catch (e) {
       console.error("[log] load failed", e);
       setError("ლოგის ჩატვირთვა ვერ მოხერხდა.");
@@ -645,6 +645,35 @@ export function LogSheet() {
   };
 
   useEffect(() => { refresh(); }, []);
+
+  // ძებნა და ფილტრები (კლიენტის მხარეს, ბოლო 3000 ჩანაწერზე)
+  const [q, setQ] = useState("");
+  const [fActor, setFActor] = useState("all");
+  const [fRole, setFRole] = useState("all");
+  const [fAction, setFAction] = useState("all");
+  const [fFrom, setFFrom] = useState("");
+  const [fTo, setFTo] = useState("");
+  const uniq = (xs: string[]) => Array.from(new Set(xs.filter(Boolean))).sort((a, b) => a.localeCompare(b, "ka"));
+  const actors = useMemo(() => uniq(entries.map((e) => e.actor_name)), [entries]);
+  const roles = useMemo(() => uniq(entries.map((e) => e.role)), [entries]);
+  const actions = useMemo(() => uniq(entries.map((e) => e.action)), [entries]);
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (fActor !== "all" && e.actor_name !== fActor) return false;
+      if (fRole !== "all" && e.role !== fRole) return false;
+      if (fAction !== "all" && e.action !== fAction) return false;
+      const day = e.created_at.slice(0, 10);
+      if (fFrom && day < fFrom) return false;
+      if (fTo && day > fTo) return false;
+      if (needle && ![e.actor_name, e.action, e.details ?? "", (ROLE_LABEL as Record<string, string>)[e.role] ?? e.role]
+        .some((x) => x.toLowerCase().includes(needle))) return false;
+      return true;
+    });
+  }, [entries, q, fActor, fRole, fAction, fFrom, fTo]);
+  const filtered = q.trim() !== "" || fActor !== "all" || fRole !== "all" || fAction !== "all" || fFrom !== "" || fTo !== "";
+  const clearFilters = () => { setQ(""); setFActor("all"); setFRole("all"); setFAction("all"); setFFrom(""); setFTo(""); };
+  const selCls = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
   return (
     <div className="space-y-4">
@@ -661,7 +690,7 @@ export function LogSheet() {
         <p className="text-xs text-muted-foreground">
           ვინ, როდის, რა მოქმედება შეასრულა. ჩვეულებრივი ველების რედაქტირება (ავტომატური შენახვა) აქ არ ილოგება —
           მხოლოდ მნიშვნელოვანი მოქმედებები (დასრულება/შენახვა, ახალი პროექტი, არქივის გახსნა/წაშლა, სტატუსის
-          ცვლილება, მომხმარებლების/უფლებების მართვა).
+          და დაწყების თარიღის ცვლილება, მომხმარებლების/უფლებების მართვა).
         </p>
         <Button size="sm" variant="outline" onClick={refresh} disabled={loading}>
           {loading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />}
@@ -674,12 +703,34 @@ export function LogSheet() {
       <Card>
         <CardHeader><CardTitle>მოქმედებების ლოგი</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
+          <div className="mb-3 flex flex-wrap items-end gap-2">
+            <label className="grid gap-1 min-w-[220px] flex-1"><span className="text-xs text-muted-foreground">ძებნა (სახელი, მოქმედება, დეტალები)</span>
+              <input className={selCls} value={q} onChange={(e) => setQ(e.target.value)} placeholder="მაგ. დაწყების თარიღი, პროექტის სახელი…" /></label>
+            <label className="grid gap-1"><span className="text-xs text-muted-foreground">ვინ</span>
+              <select className={selCls} value={fActor} onChange={(e) => setFActor(e.target.value)}>
+                <option value="all">ყველა</option>{actors.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select></label>
+            <label className="grid gap-1"><span className="text-xs text-muted-foreground">როლი</span>
+              <select className={selCls} value={fRole} onChange={(e) => setFRole(e.target.value)}>
+                <option value="all">ყველა</option>{roles.map((r) => <option key={r} value={r}>{(ROLE_LABEL as Record<string, string>)[r] ?? r}</option>)}
+              </select></label>
+            <label className="grid gap-1"><span className="text-xs text-muted-foreground">მოქმედება</span>
+              <select className={selCls + " max-w-[240px]"} value={fAction} onChange={(e) => setFAction(e.target.value)}>
+                <option value="all">ყველა</option>{actions.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select></label>
+            <label className="grid gap-1"><span className="text-xs text-muted-foreground">თარიღიდან</span>
+              <input type="date" className={selCls} value={fFrom} onChange={(e) => setFFrom(e.target.value)} /></label>
+            <label className="grid gap-1"><span className="text-xs text-muted-foreground">თარიღამდე</span>
+              <input type="date" className={selCls} value={fTo} onChange={(e) => setFTo(e.target.value)} /></label>
+            {filtered && <Button size="sm" variant="ghost" onClick={clearFilters}><X className="h-4 w-4 mr-1" /> გასუფთავება</Button>}
+            <span className="text-xs text-muted-foreground ml-auto">ნაჩვენებია {shown.length} / {entries.length}</span>
+          </div>
           {loading ? (
             <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin mr-2" /> იტვირთება…
             </div>
-          ) : entries.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">ლოგი ცარიელია.</p>
+          ) : shown.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{entries.length ? "ფილტრს არაფერი შეესაბამება." : "ლოგი ცარიელია."}</p>
           ) : (
             <Table>
               <TableHeader>
@@ -692,7 +743,7 @@ export function LogSheet() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {entries.map((e) => (
+                {shown.map((e) => (
                   <TableRow key={e.id}>
                     <TableCell className="text-xs whitespace-nowrap">{new Date(e.created_at).toLocaleString("ka-GE")}</TableCell>
                     <TableCell className="font-medium">{e.actor_name}</TableCell>
