@@ -18,7 +18,8 @@ import { SalesRepSheet } from "@/components/sheets/SalesRepSheet";
 import { ComparisonSheet } from "@/components/sheets/ComparisonSheet";
 import { ArchiveSheet } from "@/components/sheets/ArchiveSheet";
 import { VsActualSheet } from "@/components/sheets/VsActualSheet";
-import { Cloud, Download, Loader2, CheckCircle2, KeyRound, Eye, X, LogOut, User, Home } from "lucide-react";
+import { Cloud, Download, Loader2, CheckCircle2, KeyRound, Eye, X, LogOut, User, Home, Menu } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { fmtUsd, fmtPct } from "@/components/sheets/sheet-ui";
 import { useAccessRole } from "@/components/AccessGate";
 import { ROLE_LABEL } from "@/lib/access";
@@ -104,6 +105,7 @@ function Index() {
   // საწყისი გვერდი — „მთავარი" (არცერთი ტაბი არ არის გახსნილი). ტაბი
   // კონტროლირებადია, რომ „მთავარი" ღილაკით ნებისმიერ დროს დავბრუნდეთ.
   const [tab, setTab] = useState<string>("home");
+  const [mobileMenu, setMobileMenu] = useState(false); // მობილურის გვერდითი მენიუ
   const homeTiles: { value: string; title: string; desc: string; show: boolean }[] = [
     { value: "director", title: "შემაჯამებელი დაშბორდი", desc: "გეგმის შესრულება, პაიპლაინი, წარმომადგენლები, განფასებები", show: showDirectorTab },
     { value: "input", title: "შესატანი მონაცემები", desc: "პროექტი, დანადგარები, ფინანსური დაშვებები", show: showInputTab },
@@ -181,10 +183,98 @@ function Index() {
     }
   };
 
+  // ტაბების ერთი სია — დესკტოპის ზოლისთვისაც და მობილურის გვერდითი მენიუსთვისაც
+  const tabDefs: { value: string; label: string; show: boolean }[] = [
+    { value: "home", label: "მთავარი", show: true },
+    { value: "director", label: "შემაჯამებელი დაშბორდი", show: showDirectorTab },
+    { value: "input", label: "შესატანი მონაცემები", show: showInputTab },
+    { value: "economics", label: "ეკონომიკა", show: showEconomicsTab },
+    { value: "comparison", label: "შედარება", show: showComparisonTab },
+    { value: "archive", label: "არქივი", show: showArchiveTab },
+    { value: "vs_actual", label: "VS ფაქტი", show: showVsActualTab },
+    { value: "payment", label: "გადახდის გრაფიკი", show: showPaymentTab },
+    { value: "tariffs", label: "ტარიფები", show: showTariffsTab },
+    { value: "analytics", label: "ანალიტიკა", show: showAnalyticsTab },
+    { value: "analytics_working", label: "ანალიტიკა მუშა", show: showAnalyticsWorkingTab },
+    { value: "sales_rep", label: "წარმომადგენლები", show: showSalesRepTab },
+    { value: "plan", label: "გეგმა და შესრულებები", show: showPlanTab },
+    { value: "pipeline", label: "პაიპლაინი / ფორმა 505", show: showPipelineTab },
+    { value: "log", label: "ლოგი", show: isFull || isDirector },
+    { value: "trash", label: "სანაგვე", show: isFull || role === "sales_head" || isDirector },
+  ];
+  const currentTabLabel = tabDefs.find((t) => t.value === tab)?.label ?? "";
+
   return (
     <div className="min-h-screen bg-background">
       <Tabs value={tab} onValueChange={setTab}>
-      <div className="sticky top-0 z-50 bg-background shadow-sm">
+      {/* მობილური: კომპაქტური ზოლი + გვერდითი (ჩაკეცვადი) მენიუ */}
+      <div className="md:hidden sticky top-0 z-50 bg-card border-b shadow-sm">
+        <div className="flex items-center gap-2 px-3 py-2">
+          <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setMobileMenu(true)} aria-label="მენიუ">
+            <Menu className="h-5 w-5" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold truncate">{state.project.projectName || "პროექტი"}</div>
+            <div className="text-[11px] text-muted-foreground truncate">{currentTabLabel}{(isFull || canViewPage("dashboard")) ? " · " + fmtUsd(headlinePrice) : ""}</div>
+          </div>
+          {!isDirector && (
+            <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleFinish} disabled={finishing} title="დასრულება და შენახვა">
+              {finishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            </Button>
+          )}
+        </div>
+        {savedMsg && <div className="px-3 pb-2 text-xs text-emerald-600">{savedMsg}</div>}
+      </div>
+      <Sheet open={mobileMenu} onOpenChange={setMobileMenu}>
+        <SheetContent side="left" className="w-[85vw] max-w-sm overflow-y-auto p-4">
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-base leading-tight">{state.project.projectName || "პროექტი"} — განფასება</SheetTitle>
+          </SheetHeader>
+          <div className="mt-3 space-y-4 text-xs">
+            <div className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 font-medium">
+              <User className="h-4 w-4" />{actorName ? `${actorName} — ${ROLE_LABEL[role] ?? role}` : (ROLE_LABEL[role] ?? role)}
+            </div>
+            <nav className="grid gap-1">
+              {tabDefs.filter((t) => t.show).map((t) => (
+                <button key={t.value} onClick={() => { setTab(t.value); setMobileMenu(false); }}
+                  className={"flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm " + (tab === t.value ? "bg-primary text-primary-foreground font-semibold" : "hover:bg-muted")}>
+                  {t.value === "home" && <Home className="h-4 w-4" />}{t.label}
+                </button>
+              ))}
+            </nav>
+            {(isFull || canViewPage("dashboard")) && (
+              <div className="grid grid-cols-2 gap-2">
+                <Kpi label={headlinePriceLabel} value={fmtUsd(headlinePrice)} />
+                {seeAll && <Kpi label="გასაყიდი ფასი (დღგ-ს ჩათვლით)" value={fmtUsd(eco.totals.finalPrice)} />}
+                <Kpi label="სულ თვითღ." value={fmtUsd(eco.totals.totalCost)} />
+                <Kpi label="ჯამური მოგების თანხა" value={fmtUsd(eco.report.markupTotal)} />
+                <Kpi label="ჯამური მარჟა" value={fmtPct(seeAll ? eco.report.totalMarginPct : salesMarginPct)} />
+                <Kpi label="შემოწმება" value={fmtUsd(eco.report.checkDiff)} tone={Math.abs(eco.report.checkDiff) < 0.5 ? "ok" : "err"} />
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => { exportToXlsx(state, { isFull: seeAll }).catch((e) => { console.error("[export] failed", e); alert("Excel ფაილის შექმნა ვერ მოხერხდა."); }); }}>
+                <Download className="h-4 w-4 mr-1" /> Excel
+              </Button>
+              <ArchiveDialog />
+              <DataRequestDialog />
+              {!isDirector && <Button size="sm" variant="outline" onClick={() => {
+                if (confirm("ახალი, ცარიელი განფასების დაწყება? მიმდინარე ეკრანი გასუფთავდება (თუ ჯერ არ შეგინახავს, ჯერ შეინახე).")) {
+                  reset(); setLoadedArchiveId(null); setMobileMenu(false);
+                  logActivity(actorName, role, "ახალი, ცარიელი პროექტის დაწყება");
+                }
+              }}>ახალი</Button>}
+              <Button size="sm" variant="outline" onClick={logout}><LogOut className="h-4 w-4 mr-1" /> გამოსვლა</Button>
+            </div>
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <Cloud className="h-4 w-4" />
+              {saving ? "ინახება…" : (loaded ? "დრაფტი შენახულია ამ ბრაუზერში" : "იტვირთება…")}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+      {/* დესკტოპი: სრული თავი (უცვლელი) */}
+      <div className="hidden md:block sticky top-0 z-50 bg-background shadow-sm">
       <header className="border-b bg-card">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
           <div>
@@ -248,22 +338,11 @@ function Index() {
       <div className="bg-card border-b">
         <div className="container mx-auto px-4">
         <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
-          <TabsTrigger value="home" title="მთავარი გვერდი"><Home className="h-4 w-4 mr-1" /> მთავარი</TabsTrigger>
-          {showDirectorTab && <TabsTrigger value="director">შემაჯამებელი დაშბორდი</TabsTrigger>}
-          {showInputTab && <TabsTrigger value="input">შესატანი მონაცემები</TabsTrigger>}
-          {showEconomicsTab && <TabsTrigger value="economics">ეკონომიკა</TabsTrigger>}
-          {showComparisonTab && <TabsTrigger value="comparison">შედარება</TabsTrigger>}
-          {showArchiveTab && <TabsTrigger value="archive">არქივი</TabsTrigger>}
-          {showVsActualTab && <TabsTrigger value="vs_actual">VS ფაქტი</TabsTrigger>}
-          {showPaymentTab && <TabsTrigger value="payment">გადახდის გრაფიკი</TabsTrigger>}
-          {showTariffsTab && <TabsTrigger value="tariffs">ტარიფები</TabsTrigger>}
-          {showAnalyticsTab && <TabsTrigger value="analytics">ანალიტიკა</TabsTrigger>}
-          {showAnalyticsWorkingTab && <TabsTrigger value="analytics_working">ანალიტიკა მუშა</TabsTrigger>}
-          {showSalesRepTab && <TabsTrigger value="sales_rep">წარმომადგენლები</TabsTrigger>}
-          {showPlanTab && <TabsTrigger value="plan">გეგმა და შესრულებები</TabsTrigger>}
-          {showPipelineTab && <TabsTrigger value="pipeline">პაიპლაინი / ფორმა 505</TabsTrigger>}
-          {(isFull || isDirector) && <TabsTrigger value="log">ლოგი</TabsTrigger>}
-          {(isFull || role === "sales_head" || isDirector) && <TabsTrigger value="trash">სანაგვე</TabsTrigger>}
+          {tabDefs.filter((t) => t.show).map((t) => (
+            <TabsTrigger key={t.value} value={t.value} title={t.value === "home" ? "მთავარი გვერდი" : undefined}>
+              {t.value === "home" && <Home className="h-4 w-4 mr-1" />}{t.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
         </div>
       </div>
