@@ -37,6 +37,7 @@ export function ArchiveList({ onNavigateAway, autoLoad = true }: { onNavigateAwa
   const [clearing, setClearing] = useState(false);
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const { setState, setLoadedArchiveId, withGlobal } = useEconStore();
 
@@ -81,12 +82,21 @@ export function ArchiveList({ onNavigateAway, autoLoad = true }: { onNavigateAwa
       if (yearFilter !== "all" && String(d.getFullYear()) !== yearFilter) return false;
       if (dateFrom && d < new Date(dateFrom + "T00:00:00")) return false;
       if (dateTo && d > new Date(dateTo + "T23:59:59")) return false;
+      // ძებნა: დასახელება, ლოკაცია, პასუხისმგებელი, ბრენდი/ტიპი/ქვეყანა/მოდელი (რამდენიმე სიტყვა — ყველა უნდა მოიძებნოს)
+      const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (words.length) {
+        const pr = it.data?.project;
+        const hay = [it.name, pr?.projectName, pr?.location, pr?.responsiblePerson, pr?.leadSource, summarizeUnits(it),
+          ...(pr?.units ?? []).map((u) => [u.model, u.brand, u.kind].filter(Boolean).join(" "))]
+          .filter(Boolean).join(" ").toLowerCase();
+        if (!words.every((w) => hay.includes(w))) return false;
+      }
       return true;
     });
-  }, [items, yearFilter, dateFrom, dateTo]);
+  }, [items, yearFilter, dateFrom, dateTo, search]);
 
-  const hasActiveFilter = yearFilter !== "all" || !!dateFrom || !!dateTo;
-  const clearFilters = () => { setYearFilter("all"); setDateFrom(""); setDateTo(""); };
+  const hasActiveFilter = yearFilter !== "all" || !!dateFrom || !!dateTo || !!search.trim();
+  const clearFilters = () => { setYearFilter("all"); setDateFrom(""); setDateTo(""); setSearch(""); };
 
   const refresh = async () => {
     setLoading(true);
@@ -266,6 +276,8 @@ export function ArchiveList({ onNavigateAway, autoLoad = true }: { onNavigateAwa
 
       {items.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap text-sm">
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="ძებნა: სახელი, ბრენდი, ქვეყანა, ლოკაცია…"
+            className="h-8 text-xs w-full sm:w-64" autoFocus={false} />
           <span className="text-xs text-muted-foreground whitespace-nowrap">ფილტრი:</span>
           <Select value={yearFilter} onValueChange={setYearFilter}>
             <SelectTrigger className="h-8 w-32 text-xs"><SelectValue placeholder="წელი" /></SelectTrigger>
