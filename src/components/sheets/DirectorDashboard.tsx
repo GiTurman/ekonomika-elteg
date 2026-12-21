@@ -13,6 +13,7 @@ import { listActivityLog, type ActivityLogEntry } from "@/lib/activityLog";
 import { listUsers, isSalesRole, ROLE_LABEL, type AppUser } from "@/lib/access";
 import { computeEconomics } from "@/lib/econ-calc";
 import { normalizeAppState } from "@/lib/econ-defaults";
+import { MultiSelect } from "./MultiSelect";
 import { PROJECT_STATUS_LABEL, type ProjectStatus } from "@/lib/econ-types";
 
 // ============================================================================
@@ -100,8 +101,9 @@ export function DirectorDashboard() {
   const [log, setLog] = useState<ActivityLogEntry[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const curYear = String(new Date().getFullYear());
-  const [year, setYear] = useState<string>(curYear);
-  const [quarter, setQuarter] = useState<string>("all");
+  // მრავლობითი არჩევანი; ცარიელი = ყველა
+  const [yearsSel, setYearsSel] = useState<string[]>([curYear]);
+  const [quartersSel, setQuartersSel] = useState<string[]>([]);
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -122,11 +124,12 @@ export function DirectorDashboard() {
   };
   useEffect(() => { load(); }, []);
 
-  const yearNum = year === "all" ? Number(curYear) : Number(year);
-  const qSel = quarter === "all" ? [1, 2, 3, 4] : [Number(quarter.slice(1))];
-  const inYear = (p: P) => year === "all" || projYear(p) === year;
-  const inPeriod = (p: P) => inYear(p) && (quarter === "all" || projQuarter(p) === quarter);
-  const periodLabel = `${year === "all" ? "ყველა წელი" : year}${quarter === "all" ? "" : " · " + quarter}`;
+  const planYears = yearsSel.length ? yearsSel.map(Number) : [Number(curYear)];
+  const yearNum = Math.max(...planYears); // კვარტლების გრაფიკი — ბოლო არჩეული წელი
+  const qSel = quartersSel.length ? quartersSel.map((q) => Number(q.slice(1))) : [1, 2, 3, 4];
+  const inYear = (p: P) => yearsSel.length === 0 || yearsSel.includes(projYear(p));
+  const inPeriod = (p: P) => inYear(p) && (quartersSel.length === 0 || quartersSel.includes(projQuarter(p)));
+  const periodLabel = `${yearsSel.length ? yearsSel.join(", ") : "ყველა წელი"}${quartersSel.length ? " · " + quartersSel.join(", ") : ""}`;
 
   const years = useMemo(() => {
     const s = new Set<string>([curYear, String(Number(curYear) - 1)]);
@@ -156,7 +159,7 @@ export function DirectorDashboard() {
     const active = period.filter((p) => !isContracted(p) && !isLost(p));
     const factRev = contracted.reduce((a, p) => a + num(p.revenue), 0);
     const factValue = contracted.reduce((a, p) => a + num(p.value), 0);
-    const planTotal = plans.filter((pl) => pl.year === yearNum && qSel.includes(pl.quarter) && pl.scope === "overall").reduce((a, pl) => a + pl.planUsd, 0);
+    const planTotal = plans.filter((pl) => planYears.includes(pl.year) && qSel.includes(pl.quarter) && pl.scope === "overall").reduce((a, pl) => a + pl.planUsd, 0);
     const activeValue = active.reduce((a, p) => a + num(p.value), 0);
     const activeRev = active.reduce((a, p) => a + num(p.revenue), 0);
     const weighted = active.reduce((a, p) => a + num(p.revenue) * probOf(p), 0);
@@ -196,7 +199,7 @@ export function DirectorDashboard() {
       const mine = period.filter((p) => managerMatches(p.manager, r.name));
       const c = mine.filter(isContracted);
       const act = mine.filter((p) => !isContracted(p) && !isLost(p));
-      const plan = plans.filter((pl) => pl.year === yearNum && qSel.includes(pl.quarter) && pl.scope === "overall" && pl.salesPersonId === r.id).reduce((a, pl) => a + pl.planUsd, 0);
+      const plan = plans.filter((pl) => planYears.includes(pl.year) && qSel.includes(pl.quarter) && pl.scope === "overall" && pl.salesPersonId === r.id).reduce((a, pl) => a + pl.planUsd, 0);
       const fact = c.reduce((a, p) => a + num(p.revenue) * shareOf(p), 0);
       return {
         name: r.name, plan, fact, contractedN: c.length,
@@ -209,7 +212,7 @@ export function DirectorDashboard() {
 
     // განფასებები პერიოდში (შექმნის თარიღით)
     const inPricingPeriod = (x: Pricing) =>
-      (year === "all" || String(x.date.getFullYear()) === year) && (quarter === "all" || "Q" + Math.ceil((x.date.getMonth() + 1) / 3) === quarter);
+      (yearsSel.length === 0 || yearsSel.includes(String(x.date.getFullYear()))) && (quartersSel.length === 0 || quartersSel.includes("Q" + Math.ceil((x.date.getMonth() + 1) / 3)));
     const pr = pricings.filter(inPricingPeriod);
     const prA = pr.filter((x) => x.analytics && x.price > 0);
     const prTotal = prA.reduce((a, x) => a + x.price, 0);
@@ -224,9 +227,8 @@ export function DirectorDashboard() {
       byQuarter, byBucket, byBrand, repRows,
       pricingN: pr.length, prAvgMargin: prTotal ? prMarkup / prTotal : NaN, prTotal, byStatus, latest: pr.slice(0, 10),
     };
-  }, [projects, plans, users, pricings, year, quarter]);
+  }, [projects, plans, users, pricings, yearsSel, quartersSel]);
 
-  const selCls = "h-9 rounded-md border border-input bg-background px-2 text-sm";
   const execPct = m.planTotal ? m.factRev / m.planTotal : NaN;
 
   if (loading) {
@@ -243,13 +245,9 @@ export function DirectorDashboard() {
         </div>
         <div className="flex items-end gap-2 ml-auto">
           <label className="grid gap-1"><span className="text-xs text-muted-foreground">წელი</span>
-            <select className={selCls} value={year} onChange={(e) => setYear(e.target.value)}>
-              <option value="all">ყველა</option>{years.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select></label>
+            <MultiSelect width="w-36" selected={yearsSel} onChange={setYearsSel} options={years.map((y) => ({ value: y, label: y }))} /></label>
           <label className="grid gap-1"><span className="text-xs text-muted-foreground">კვარტალი</span>
-            <select className={selCls} value={quarter} onChange={(e) => setQuarter(e.target.value)}>
-              <option value="all">ყველა</option>{["Q1", "Q2", "Q3", "Q4"].map((q) => <option key={q} value={q}>{q}</option>)}
-            </select></label>
+            <MultiSelect width="w-36" selected={quartersSel} onChange={setQuartersSel} options={["Q1", "Q2", "Q3", "Q4"].map((q) => ({ value: q, label: q }))} /></label>
           <Button size="sm" variant="outline" onClick={load}><RefreshCw className="h-4 w-4 mr-1" /> განახლება</Button>
         </div>
       </div>
