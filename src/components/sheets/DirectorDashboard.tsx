@@ -9,8 +9,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { listPipelineProjects, type PipelineProject } from "@/lib/pipeline";
 import { listSalesPlans, type SalesPlan } from "@/lib/salesPlans";
 import { listArchiveFull, type ArchiveEntryFull } from "@/lib/archive";
-import { listActivityLog, type ActivityLogEntry } from "@/lib/activityLog";
-import { listUsers, isSalesRole, ROLE_LABEL, type AppUser } from "@/lib/access";
+import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { computeEconomics } from "@/lib/econ-calc";
 import { normalizeAppState } from "@/lib/econ-defaults";
 import { MultiSelect } from "./MultiSelect";
@@ -19,7 +18,7 @@ import { PROJECT_STATUS_LABEL, type ProjectStatus } from "@/lib/econ-types";
 // ============================================================================
 // შემაჯამებელი დაშბორდი — გენ. დირექტორისა და ფინანსებისთვის. მხოლოდ ნახვა.
 // წყაროები: ფორმა 505 (pipeline_projects), გეგმები (sales_plans),
-// განფასებების არქივი (app_backups), მოქმედებების ლოგი (activity_log).
+// განფასებების არქივი (app_backups).
 // ============================================================================
 
 type P = PipelineProject & {
@@ -77,7 +76,10 @@ function managerMatches(manager: string | undefined, rep: string): boolean {
   return tokens.some((t) => manager.includes(t));
 }
 
-type Pricing = { id: string; name: string; date: Date; status: ProjectStatus; price: number; markup: number; margin: number; analytics: boolean };
+type Pricing = {
+  id: string; name: string; date: Date; status: ProjectStatus; price: number; markup: number; margin: number; analytics: boolean;
+  byBrand: Record<string, { price: number; markup: number }>; // დანადგარების მიხედვით, ბრენდის ჯგუფებად
+};
 
 function Kpi({ title, value, sub, tone }: { title: string; value: string; sub?: string; tone?: "good" | "bad" | "warn" }) {
   const toneCls = tone === "good" ? "text-emerald-600 dark:text-emerald-400" : tone === "bad" ? "text-rose-600 dark:text-rose-400" : tone === "warn" ? "text-amber-600 dark:text-amber-400" : "";
@@ -98,7 +100,6 @@ export function DirectorDashboard() {
   const [projects, setProjects] = useState<P[]>([]);
   const [plans, setPlans] = useState<SalesPlan[]>([]);
   const [archive, setArchive] = useState<ArchiveEntryFull[]>([]);
-  const [log, setLog] = useState<ActivityLogEntry[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const curYear = String(new Date().getFullYear());
   // მრავლობითი არჩევანი; ცარიელი = ყველა
@@ -111,14 +112,13 @@ export function DirectorDashboard() {
     const safe = async <T,>(f: () => Promise<T>, label: string, fallback: T): Promise<T> => {
       try { return await f(); } catch (e) { console.error("[director]", label, e); errs.push(label); return fallback; }
     };
-    const [pp, pl, ar, lg, us] = await Promise.all([
+    const [pp, pl, ar, us] = await Promise.all([
       safe(listPipelineProjects, "ფორმა 505", [] as PipelineProject[]),
       safe(listSalesPlans, "გეგმები", [] as SalesPlan[]),
       safe(listArchiveFull, "არქივი", [] as ArchiveEntryFull[]),
-      safe(() => listActivityLog(12), "ლოგი", [] as ActivityLogEntry[]),
       safe(listUsers, "მომხმარებლები", [] as AppUser[]),
     ]);
-    setProjects(pp as P[]); setPlans(pl); setArchive(ar); setLog(lg); setUsers(us);
+    setProjects(pp as P[]); setPlans(pl); setArchive(ar); setUsers(us);
     if (errs.length) setError("ვერ ჩაიტვირთა: " + errs.join(", "));
     setLoading(false);
   };
@@ -141,14 +141,22 @@ export function DirectorDashboard() {
   // განფასებები (არქივი) — ეკონომიკის გამოთვლა თითოეულზე
   const pricings: Pricing[] = useMemo(() => archive.map((a) => {
     let price = 0, markup = 0, margin = 0;
+    const byBrand: Record<string, { price: number; markup: number }> = {};
     try {
-      const eco = computeEconomics(normalizeAppState(a.data as any));
+      const st = normalizeAppState(a.data as any);
+      const eco = computeEconomics(st);
       price = eco.report.priceNoVat; markup = eco.report.markupTotal; margin = eco.report.totalMarginPct;
+      const brandById = new Map(st.project.units.map((u) => [u.id, brandOf(u.brand)]));
+      for (const r of eco.units) {
+        const g = brandById.get(r.id) ?? "სხვა";
+        const cur = byBrand[g] ?? (byBrand[g] = { price: 0, markup: 0 });
+        cur.price += r.priceNoVat; cur.markup += r.markup;
+      }
     } catch { /* არასრული ჩანაწერი */ }
     return {
       id: a.id, name: a.name, date: new Date(a.created_at),
       status: ((a.data as any)?.project?.status ?? "in_progress") as ProjectStatus,
-      price, markup, margin, analytics: a.include_in_analytics !== false,
+      price, markup, margin, analytics: a.include_in_analytics !== false, byBrand,
     };
   }), [archive]);
 
@@ -222,10 +230,27 @@ export function DirectorDashboard() {
       return { s, n: l.length, sum: l.reduce((a, x) => a + x.price, 0) };
     });
 
+    // ბრენდების მომგებიანობა — დაკონტრაქტებული (ფორმა 505) და განფასებები (არქივი) არჩეულ პერიოდში
+    const brandProfit = BRANDS.map((g) => {
+      const c = contracted.filter((p) => brandOf(p.brand) === g);
+      const cValue = c.reduce((a, p) => a + num(p.value), 0);
+      const cRev = c.reduce((a, p) => a + num(p.revenue), 0);
+      const withBrand = prA.filter((x) => x.byBrand[g]);
+      const pPrice = withBrand.reduce((a, x) => a + x.byBrand[g].price, 0);
+      const pMarkup = withBrand.reduce((a, x) => a + x.byBrand[g].markup, 0);
+      const won = withBrand.filter((x) => x.status === "won");
+      const wPrice = won.reduce((a, x) => a + x.byBrand[g].price, 0);
+      const wMarkup = won.reduce((a, x) => a + x.byBrand[g].markup, 0);
+      return { name: g, cN: c.length, cValue, cRev, cPct: cValue ? cRev / cValue : NaN,
+        pN: withBrand.length, pPrice, pMarkup, pPct: pPrice ? pMarkup / pPrice : NaN,
+        wN: won.length, wMarkup, wPct: wPrice ? wMarkup / wPrice : NaN };
+    });
+
     return {
+      brandProfit,
       contracted, lost, active, factRev, factValue, planTotal, activeValue, activeRev, weighted, plus60, winRate,
       byQuarter, byBucket, byBrand, repRows,
-      pricingN: pr.length, prAvgMargin: prTotal ? prMarkup / prTotal : NaN, prTotal, byStatus, latest: pr.slice(0, 10),
+      pricingN: pr.length, pricingAN: prA.length, prAvgMargin: prTotal ? prMarkup / prTotal : NaN, prTotal, byStatus, latest: pr.slice(0, 10),
     };
   }, [projects, plans, users, pricings, yearsSel, quartersSel]);
 
@@ -402,9 +427,77 @@ export function DirectorDashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* ბრენდების მომგებიანობა */}
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-base">ბრენდების მომგებიანობა — {periodLabel}</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="text-xs">
+                <TableHead rowSpan={2}>ბრენდი</TableHead>
+                <TableHead colSpan={4} className="text-center border-l">დაკონტრაქტებული (ფორმა 505)</TableHead>
+                <TableHead colSpan={4} className="text-center border-l">განფასებები (არქივი)</TableHead>
+                <TableHead colSpan={2} className="text-center border-l">მ.შ. მოგებული განფასებები</TableHead>
+              </TableRow>
+              <TableRow className="text-xs">
+                <TableHead className="text-right border-l">რაოდ.</TableHead>
+                <TableHead className="text-right">ღირებულება</TableHead>
+                <TableHead className="text-right">მარჟა</TableHead>
+                <TableHead className="text-right">მარჟა %</TableHead>
+                <TableHead className="text-right border-l">რაოდ.</TableHead>
+                <TableHead className="text-right">ფასი დღგ-ს გარეშე</TableHead>
+                <TableHead className="text-right">ფასნამატი</TableHead>
+                <TableHead className="text-right">მარჟა %</TableHead>
+                <TableHead className="text-right border-l">ფასნამატი</TableHead>
+                <TableHead className="text-right">მარჟა %</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {m.brandProfit.map((b) => (
+                <TableRow key={b.name}>
+                  <TableCell className="font-medium">{b.name}</TableCell>
+                  <TableCell className="text-right tabular-nums border-l">{b.cN}</TableCell>
+                  <TableCell className="text-right tabular-nums">{usd(b.cValue)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{usd(b.cRev)}</TableCell>
+                  <TableCell className="text-right tabular-nums font-semibold">{pct(b.cPct)}</TableCell>
+                  <TableCell className="text-right tabular-nums border-l">{b.pN}</TableCell>
+                  <TableCell className="text-right tabular-nums">{usd(b.pPrice)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{usd(b.pMarkup)}</TableCell>
+                  <TableCell className="text-right tabular-nums font-semibold">{pct(b.pPct)}</TableCell>
+                  <TableCell className="text-right tabular-nums border-l">{usd(b.wMarkup)} <span className="text-xs text-muted-foreground">({b.wN})</span></TableCell>
+                  <TableCell className="text-right tabular-nums font-semibold">{pct(b.wPct)}</TableCell>
+                </TableRow>
+              ))}
+              {(() => {
+                const t = m.brandProfit.reduce((a, b) => ({ cN: a.cN + b.cN, cValue: a.cValue + b.cValue, cRev: a.cRev + b.cRev, pPrice: a.pPrice + b.pPrice, pMarkup: a.pMarkup + b.pMarkup, wMarkup: a.wMarkup + b.wMarkup }),
+                  { cN: 0, cValue: 0, cRev: 0, pPrice: 0, pMarkup: 0, wMarkup: 0 });
+                return (
+                  <TableRow className="bg-muted/50 font-semibold">
+                    <TableCell>ჯამი</TableCell>
+                    <TableCell className="text-right tabular-nums border-l">{t.cN}</TableCell>
+                    <TableCell className="text-right tabular-nums">{usd(t.cValue)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{usd(t.cRev)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pct(t.cValue ? t.cRev / t.cValue : NaN)}</TableCell>
+                    <TableCell className="text-right tabular-nums border-l">{m.pricingAN}</TableCell>
+                    <TableCell className="text-right tabular-nums">{usd(t.pPrice)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{usd(t.pMarkup)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pct(t.pPrice ? t.pMarkup / t.pPrice : NaN)}</TableCell>
+                    <TableCell className="text-right tabular-nums border-l">{usd(t.wMarkup)}</TableCell>
+                    <TableCell />
+                  </TableRow>
+                );
+              })()}
+            </TableBody>
+          </Table>
+          <p className="text-xs text-muted-foreground mt-2">
+            დაკონტრაქტებული: მარჟა % = მარჟა ÷ სრული ღირებულება (ფორმა 505). განფასებები: მარჟა % = ფასნამატი ÷ ფასი დღგ-ს გარეშე,
+            დანადგარების მიხედვით ბრენდებად დაყოფილი (ერთ პროექტში რამდენიმე ბრენდი შეიძლება იყოს); მხოლოდ „ანალიტიკაში ჩართული".
+          </p>
+        </CardContent>
+      </Card>
+
         {/* ბოლო განფასებები */}
-        <Card>
+      <Card>
           <CardHeader className="pb-2"><CardTitle className="text-base">ბოლო განფასებები</CardTitle></CardHeader>
           <CardContent className="overflow-x-auto">
             <Table>
@@ -431,25 +524,6 @@ export function DirectorDashboard() {
           </CardContent>
         </Card>
 
-        {/* ბოლო მოქმედებები */}
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">ბოლო მოქმედებები</CardTitle></CardHeader>
-          <CardContent className="overflow-x-auto">
-            <Table>
-              <TableBody>
-                {log.map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell className="text-xs whitespace-nowrap text-muted-foreground">{new Date(e.created_at).toLocaleString("ka-GE")}</TableCell>
-                    <TableCell className="text-sm"><span className="font-medium">{e.actor_name}</span> <span className="text-xs text-muted-foreground">({(ROLE_LABEL as Record<string, string>)[e.role] ?? e.role})</span>
-                      <div className="text-xs">{e.action}{e.details ? " — " + e.details : ""}</div></TableCell>
-                  </TableRow>
-                ))}
-                {log.length === 0 && <TableRow><TableCell className="text-center text-sm text-muted-foreground py-6">ლოგი ცარიელია.</TableCell></TableRow>}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 }
