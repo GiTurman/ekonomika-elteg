@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useEconStore } from "@/lib/econ-store";
 import { computeEconomics } from "@/lib/econ-calc";
 import { exportToXlsx } from "@/lib/econ-export";
+import { DirectorDashboard } from "@/components/sheets/DirectorDashboard";
 import { ProjectDataSheet } from "@/components/sheets/ProjectDataSheet";
 import { FinancialAssumptionsSheet } from "@/components/sheets/FinancialAssumptionsSheet";
 import { EconomicsTab } from "@/components/sheets/EconomicsMirror";
@@ -87,6 +88,7 @@ function Index() {
   const headlinePrice = seeAll ? eco.report.priceNoVat : eco.totals.finalPrice;
   const headlinePriceLabel = seeAll ? "ფასი დღგ-ს გარეშე" : "საბოლოო ფასი (დღგ-ს ჩათვლით)";
   const showInputTab = isFull || canViewPage("input");
+  const showDirectorTab = isFull || canViewPage("director_dashboard");
   const showEconomicsTab = isFull || canViewPage("economics");
   const showPaymentTab = isFull || canViewPage("payment");
   const showTariffsTab = isFull || canViewPage("tariffs");
@@ -103,6 +105,7 @@ function Index() {
   // კონტროლირებადია, რომ „მთავარი" ღილაკით ნებისმიერ დროს დავბრუნდეთ.
   const [tab, setTab] = useState<string>("home");
   const homeTiles: { value: string; title: string; desc: string; show: boolean }[] = [
+    { value: "director", title: "შემაჯამებელი დაშბორდი", desc: "გეგმის შესრულება, პაიპლაინი, წარმომადგენლები, განფასებები", show: showDirectorTab },
     { value: "input", title: "შესატანი მონაცემები", desc: "პროექტი, დანადგარები, ფინანსური დაშვებები", show: showInputTab },
     { value: "economics", title: "ეკონომიკა", desc: "თვითღირებულება, ფასნამატი, საბოლოო ფასი", show: showEconomicsTab },
     { value: "comparison", title: "შედარება", desc: "პროექტების/ვერსიების შედარება", show: showComparisonTab },
@@ -246,6 +249,7 @@ function Index() {
         <div className="container mx-auto px-4">
         <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
           <TabsTrigger value="home" title="მთავარი გვერდი"><Home className="h-4 w-4 mr-1" /> მთავარი</TabsTrigger>
+          {showDirectorTab && <TabsTrigger value="director">შემაჯამებელი დაშბორდი</TabsTrigger>}
           {showInputTab && <TabsTrigger value="input">შესატანი მონაცემები</TabsTrigger>}
           {showEconomicsTab && <TabsTrigger value="economics">ეკონომიკა</TabsTrigger>}
           {showComparisonTab && <TabsTrigger value="comparison">შედარება</TabsTrigger>}
@@ -337,6 +341,7 @@ function Index() {
                 </div>
               </TabsContent>
             )}
+            {showDirectorTab && <TabsContent value="director"><DirectorDashboard /></TabsContent>}
             {showEconomicsTab && <TabsContent value="economics"><EconomicsTab /></TabsContent>}
             {showComparisonTab && <TabsContent value="comparison"><ComparisonSheet /></TabsContent>}
             {showArchiveTab && <TabsContent value="archive"><ArchiveSheet /></TabsContent>}
