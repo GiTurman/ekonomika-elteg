@@ -44,7 +44,17 @@ type Project = {
   status: string;
   registrationDate?: string;
   statusHistory?: {status: string, date: string}[];
+  factory?: string;            // ძირითადი პროდუქტის ქარხანა / ქვეყანა
+  extraItems?: ExtraItem[];    // დამატებითი პროდუქტები (სხვა მწარმოებელი/ქარხანა შეიძლება იყოს)
 };
+// დამატებითი პროდუქტი — მაგ. ლიფტი ჩინეთიდან + შშმ პლატფორმა თურქეთიდან
+type ExtraItem = { product: string; brand: string; factory?: string; units?: number | string };
+const PRODUCT_OPTIONS = ['ლიფტი', 'ესკალატორი', 'ტრაველატორი', 'პლატფორმა', 'შშმ პლატფორმა', 'სამზარეულოს ლიფტი', 'საპარკინგე სისტემა'];
+const extrasOf = (p: { extraItems?: ExtraItem[] }) => (Array.isArray(p.extraItems) ? p.extraItems : []).filter((x) => x && (x.product || x.brand));
+// ცხრილისა და ძებნისთვის — ყველა პროდუქტი / მწარმოებელი ერთად
+const allProducts = (p: { product?: string; extraItems?: ExtraItem[] }) => [p.product, ...extrasOf(p).map((x) => x.product)].filter(Boolean).join(' + ');
+const allBrands = (p: { brand?: string; factory?: string; extraItems?: ExtraItem[] }) =>
+  [p.brand ? p.brand + (p.factory ? ` (${p.factory})` : '') : '', ...extrasOf(p).map((x) => x.brand + (x.factory ? ` (${x.factory})` : ''))].filter(Boolean).join(' + ');
 
 // ============================================================================
 // MOCK DATA (Forma 505 / Database)
@@ -153,9 +163,10 @@ const isMinus = (p: { status: string; statusDetail?: string }) => MINUS_STATUSES
 type FieldDef = { key: string; label: string; type: 'text' | 'number' | 'select' | 'date' | 'textarea'; options?: string[]; list?: string; wide?: boolean };
 const FIELDS: FieldDef[] = [
   { key: 'name', label: 'პროექტის დასახელება', type: 'text', wide: true },
-  { key: 'product', label: 'პროდუქტი', type: 'select', options: ['ლიფტი', 'ესკალატორი', 'ტრაველატორი', 'პლატფორმა', 'საპარკინგე სისტემა'] },
+  { key: 'product', label: 'პროდუქტი (ძირითადი)', type: 'select', options: PRODUCT_OPTIONS },
   { key: 'size', label: 'პროექტის ზომა', type: 'select', options: [...PROJECT_SIZES] },
-  { key: 'brand', label: 'მწარმოებელი', type: 'text', list: 'pl-brands' },
+  { key: 'brand', label: 'მწარმოებელი / ბრენდი', type: 'text', list: 'pl-brands' },
+  { key: 'factory', label: 'ქარხანა / ქვეყანა', type: 'text', list: 'pl-factories' },
   { key: 'units', label: 'რაოდენობა (ც.)', type: 'number' },
   { key: 'floors', label: 'სართულები (ჯამი)', type: 'number' },
   { key: 'contractDuration', label: 'ხანგრძლივობა (კვირა)', type: 'number' },
@@ -180,7 +191,9 @@ const FIELDS: FieldDef[] = [
 ];
 
 function isRequired(key: string, d: any, isNew = true): boolean {
-  const brand = String(d.brand || '').toUpperCase();
+  // კლემანი/ჰიტაჩი — თუ ძირითადი ან დამატებითი პროდუქტის მწარმოებელია
+  const brand = [d.brand, ...extrasOf(d).map((x: ExtraItem) => x.brand)].map((b) => String(b || '')).join(' ').toUpperCase();
+  if (key === 'factory') return false;
   if (key === 'kleemannValue') return brand.includes('KLEEMANN');
   if (key === 'hitachiValue') return brand.includes('HITACHI');
   // არსებულ ჩანაწერებს თარიღი შეიძლება არ ჰქონდეს — რედაქტირებას არ ვბლოკავთ
@@ -205,16 +218,21 @@ function ProjectModal({ isOpen, onClose, onSave, initialData, managerOptions = [
 
   const isNew = !initialData?.id;
   const missing = FIELDS.filter((f) => isRequired(f.key, formData, isNew) && isEmpty(formData[f.key])).map((f) => f.key);
+  const extras: ExtraItem[] = Array.isArray(formData.extraItems) ? formData.extraItems : [];
+  const badExtras = extras.map((x, i) => (!x.product || !String(x.brand || '').trim() ? i : -1)).filter((i) => i >= 0);
+  const setExtras = (next: ExtraItem[]) => setFormData({ ...formData, extraItems: next });
+  const setExtra = (i: number, patch: Partial<ExtraItem>) => setExtras(extras.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const set = (key: string, raw: string, type: FieldDef['type']) => {
     const v = type === 'number' || key === 'planShare' || key === 'year' ? (raw === '' ? '' : Number(raw)) : raw;
     setFormData({ ...formData, [key]: v });
   };
   const save = () => {
     setTried(true);
-    if (missing.length) return;
+    if (missing.length || badExtras.length) return;
     // ცარიელი არასავალდებულო რიცხვები → 0, რომ ცხრილი/ჯამები სწორად დაითვალოს
     const out: any = { ...formData };
     FIELDS.forEach((f) => { if (f.type === 'number' && isEmpty(out[f.key])) out[f.key] = 0; });
+    out.extraItems = extras.map((x) => ({ product: x.product, brand: String(x.brand || '').trim(), factory: String(x.factory || '').trim(), units: Number(x.units) || 0 }));
     onSave(out);
   };
   const inputCls = (key: string) =>
@@ -239,6 +257,7 @@ function ProjectModal({ isOpen, onClose, onSave, initialData, managerOptions = [
           </p>
           <datalist id="pl-brands">{(brandOptions as string[]).map((b) => <option key={b} value={b} />)}</datalist>
           <datalist id="pl-locations">{(locationOptions as string[]).map((b) => <option key={b} value={b} />)}</datalist>
+          <datalist id="pl-factories">{['ჩინეთი', 'თურქეთი', 'საბერძნეთი', 'იაპონია', 'იტალია', 'ესპანეთი', 'გერმანია'].map((b) => <option key={b} value={b} />)}</datalist>
           <form className="grid grid-cols-1 md:grid-cols-3 gap-4" onSubmit={(e) => e.preventDefault()}>
             {FIELDS.map((f) => {
               const req = isRequired(f.key, formData, isNew);
@@ -272,6 +291,51 @@ function ProjectModal({ isOpen, onClose, onSave, initialData, managerOptions = [
               );
             })}
           </form>
+
+          {/* დამატებითი პროდუქტები — სხვა მწარმოებლით / ქარხნით */}
+          <div className="mt-6 border-t pt-4">
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <div className="text-sm font-semibold text-gray-700">დამატებითი პროდუქტი</div>
+                <div className="text-xs text-gray-500">მაგ. ლიფტთან ერთად ესკალატორი, სამზარეულოს ლიფტი ან შშმ პლატფორმა — საკუთარი მწარმოებლით და ქარხნით.</div>
+              </div>
+              <button type="button" onClick={() => setExtras([...extras, { product: '', brand: '', factory: '', units: 1 }])}
+                className="px-3 py-1.5 text-xs font-medium text-emerald-700 border border-emerald-300 rounded-md hover:bg-emerald-50 flex items-center gap-1 shrink-0">
+                <Plus className="w-3.5 h-3.5" /> პროდუქტის დამატება
+              </button>
+            </div>
+            {extras.length > 0 && (
+              <div className="space-y-2">
+                {extras.map((x, i) => {
+                  const bad = tried && badExtras.includes(i);
+                  const cls = (empty: boolean) => 'w-full border p-2 rounded text-sm ' + (bad && empty ? 'border-red-500 bg-red-50' : '');
+                  return (
+                    <div key={i} className="grid grid-cols-2 md:grid-cols-[1.2fr_1.2fr_1fr_0.6fr_auto] gap-2 items-end">
+                      <label className="space-y-1"><span className="text-xs font-semibold text-gray-600">პროდუქტი <span className="text-red-600">*</span></span>
+                        <select className={cls(!x.product)} value={x.product} onChange={(e) => setExtra(i, { product: e.target.value })}>
+                          <option value="">— აირჩიეთ —</option>
+                          {PRODUCT_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                        </select></label>
+                      <label className="space-y-1"><span className="text-xs font-semibold text-gray-600">მწარმოებელი / ბრენდი <span className="text-red-600">*</span></span>
+                        <input list="pl-brands" className={cls(!String(x.brand || '').trim())} value={x.brand} onChange={(e) => setExtra(i, { brand: e.target.value })} /></label>
+                      <label className="space-y-1"><span className="text-xs font-semibold text-gray-600">ქარხანა / ქვეყანა</span>
+                        <input list="pl-factories" className={cls(false)} value={x.factory ?? ''} onChange={(e) => setExtra(i, { factory: e.target.value })} /></label>
+                      <label className="space-y-1"><span className="text-xs font-semibold text-gray-600">რაოდ.</span>
+                        <input type="number" className={cls(false)} value={x.units ?? ''} onChange={(e) => setExtra(i, { units: e.target.value === '' ? '' : Number(e.target.value) })} /></label>
+                      <button type="button" title="წაშლა" onClick={() => setExtras(extras.filter((_, j) => j !== i))}
+                        className="h-9 w-9 flex items-center justify-center rounded text-gray-400 hover:text-red-500 hover:bg-red-50">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {tried && badExtras.length > 0 && (
+            <p className="mt-2 text-sm text-red-600">დამატებით პროდუქტზე შეავსეთ „პროდუქტი" და „მწარმოებელი / ბრენდი" (ან წაშალეთ ცარიელი ხაზი).</p>
+          )}
           {tried && missing.length > 0 && (
             <p className="mt-4 text-sm text-red-600">
               შეავსეთ სავალდებულო ველები: {FIELDS.filter((f) => missing.includes(f.key)).map((f) => f.label).join(', ')}
@@ -882,7 +946,7 @@ export function PipelineSheet() {
       else if (formaFilterSize !== 'all' && proj.size !== formaFilterSize) match = false;
       if (formaSearch.trim() !== '') {
         const lowerSearch = formaSearch.toLowerCase();
-        const searchString = `${proj.name} ${proj.location} ${proj.comment} ${proj.brand} ${proj.product}`.toLowerCase();
+        const searchString = `${proj.name} ${proj.location} ${proj.comment} ${allBrands(proj)} ${allProducts(proj)}`.toLowerCase();
         if (!searchString.includes(lowerSearch)) match = false;
       }
       return match;
@@ -1560,9 +1624,9 @@ export function PipelineSheet() {
                   {filteredFormaProjects.map((proj) => (
                     <tr key={proj.id} className={"group border-b border-slate-100 bg-white hover:bg-slate-50/80 transition-colors" + (isLost(proj) ? " opacity-50 line-through" : "")}>
                       <td className="px-3 py-1.5 truncate max-w-[220px] min-w-[200px] sticky left-0 z-10 bg-white group-hover:bg-slate-50 border-r border-slate-200 font-medium" title={proj.name}>{proj.name}</td>
-                      <td className="px-3 py-1.5">{proj.product || ''}</td>
+                      <td className="px-3 py-1.5">{allProducts(proj)}</td>
                       <td className="px-3 py-1.5">{proj.size || <span className="text-amber-500">—</span>}</td>
-                      <td className="px-3 py-1.5">{proj.brand}</td>
+                      <td className="px-3 py-1.5">{allBrands(proj)}</td>
                       <td className="px-3 py-1.5 text-center">{proj.units}</td>
                       <td className="px-3 py-1.5 text-center">{proj.floors || ''}</td>
                       <td className="px-3 py-1.5 text-center">{proj.contractDuration || ''}</td>
