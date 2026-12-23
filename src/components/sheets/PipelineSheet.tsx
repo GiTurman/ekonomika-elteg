@@ -125,19 +125,21 @@ const formatPct = (val: number, total?: number) => {
 const CUR_FISCAL_YEAR = fiscalOfDate(new Date()).year;
 const YEAR_OPTIONS = Array.from({ length: 5 }, (_, i) => String(CUR_FISCAL_YEAR - 1 + i));
 // პროექტის (საოპერაციო) წელი: ჯერ ველი „წელი", თორემ დაკონტრაქტების თარიღიდან, თორემ მიმდინარე საოპერაციო წელი
+// დაკონტრაქტების თარიღი თუ არის — წელი/კვარტალი ყოველთვის მისგან (საოპერაციო წესით), ველი „წელი" არ ჭარბობს
 const projYear = (p: { year?: number | string; contractDate?: string }) => {
+  const f = fiscalOfDateStr(p.contractDate);
+  if (f) return String(f.year);
   const y = String(p.year ?? '').trim();
   if (/^\d{4}$/.test(y)) return y;
-  const f = fiscalOfDateStr(p.contractDate);
-  return String(f ? f.year : CUR_FISCAL_YEAR);
+  return String(CUR_FISCAL_YEAR);
 };
 // პერიოდის ველები: კვარტალი — ველი „კვარტალი" (თუ ცარიელია, დაკონტრაქტების თარიღიდან);
 // თვე — დაკონტრაქტების თარიღის თვე (თარიღის გარეშე პროექტი თვის ფილტრში არ ხვდება).
 const projMonth = (p: { contractDate?: string }) => (p.contractDate && /^\d{4}-\d{2}/.test(p.contractDate) ? p.contractDate.substring(5, 7) : '');
 const projQuarter = (p: { quarter?: string; contractDate?: string }) => {
-  if (p.quarter) return p.quarter;
   const f = fiscalOfDateStr(p.contractDate);
-  return f ? 'Q' + f.quarter : '';
+  if (f) return 'Q' + f.quarter;
+  return p.quarter || '';
 };
 const MONTHS = ['იანვარი','თებერვალი','მარტი','აპრილი','მაისი','ივნისი','ივლისი','აგვისტო','სექტემბერი','ოქტომბერი','ნოემბერი','დეკემბერი'];
 // პროექტის წყარო — ბონუსების დასათვლელად: ვინ მოიძია პროექტი.
@@ -397,7 +399,7 @@ function RepPlanTable({ projects, plans, plansError, reps, year, quarters = [1, 
     plans.filter((pl) => pl.year === year && pl.quarter === qi && pl.scope === scope && repIds.includes(pl.salesPersonId))
       .reduce((a, pl) => a + pl.planUsd, 0);
   const factFor = (names: string[], q: string) =>
-    yearProjects.filter((p) => p.quarter === q && names.some((n) => managerMatches(p.manager, n)))
+    yearProjects.filter((p) => projQuarter(p) === q && names.some((n) => managerMatches(p.manager, n)))
       .reduce((a, p) => a + factOf(p, scope) * shareOf(p), 0);
 
   const unmatched = yearProjects.filter((p) => !reps.some((r) => managerMatches(p.manager, r.name)));
@@ -682,7 +684,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
         projects: [...r.list].sort((a, b) => amountOf(b) - amountOf(a)).map((p) => ({
           name: p.name, size: p.size || '', brand: p.brand, bucket: bucketOf(p),
           probPct: Math.round(probOf(p) * 100), value: p.value || 0, revenue: p.revenue || 0,
-          sharePct: Math.round(shareOf(p) * 100), amount: amountOf(p), period: `${projYear(p)} ${p.quarter}`,
+          sharePct: Math.round(shareOf(p) * 100), amount: amountOf(p), period: `${projYear(p)} ${projQuarter(p)}`,
         })),
       })),
       sizeLabels: [...PROJECT_SIZES], brandLabels: [...BRAND_GROUPS],
@@ -833,7 +835,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
                               <td className="py-1 pr-3 text-right font-mono">{usd0(p.revenue || 0)}</td>
                               <td className="py-1 pr-3 text-right">{Math.round(shareOf(p) * 100)}%</td>
                               <td className="py-1 pr-3 text-right font-mono font-semibold">{usd0(amountOf(p))}</td>
-                              <td className="py-1">{projYear(p)} {p.quarter}</td>
+                              <td className="py-1">{projYear(p)} {projQuarter(p)}</td>
                             </tr>
                           ))}
                           {r.list.length === 0 && <tr><td colSpan={10} className="py-2 text-slate-400">არჩეული ალბათობებით პროექტი არ არის.</td></tr>}
@@ -1654,7 +1656,7 @@ export function PipelineSheet() {
                       <td className="px-3 py-1.5 text-center">{proj.probability ? proj.probability + '%' : ''}</td>
                       <td className="px-3 py-1.5 truncate max-w-[150px]" title={proj.comment}>{proj.comment || ''}</td>
                       <td className="px-3 py-1.5">{projYear(proj)}</td>
-                      <td className="px-3 py-1.5">{proj.quarter}</td>
+                      <td className="px-3 py-1.5">{projQuarter(proj)}</td>
                       <td className="px-3 py-1.5">{proj.manager}</td>
                       <td className="px-3 py-1.5">
                         {proj.source === 'მენეჯმენტის გადაცემული'

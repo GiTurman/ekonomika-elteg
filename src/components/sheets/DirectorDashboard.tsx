@@ -36,15 +36,16 @@ const pct = (n: number) => (Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "�
 const isLost = (p: P) => p.statusDetail === "წაგებული";
 const isContracted = (p: P) => p.status === "დაკონტრაქტებული" && !isLost(p);
 const projYear = (p: P) => {
+  const f = fiscalOfDateStr(p.contractDate); // თარიღი ჭარბობს — საოპერაციო წესით
+  if (f) return String(f.year);
   const y = String(p.year ?? "").trim();
   if (/^\d{4}$/.test(y)) return y;
-  const f = fiscalOfDateStr(p.contractDate);
-  return String(f ? f.year : fiscalOfDate(new Date()).year);
+  return String(fiscalOfDate(new Date()).year);
 };
 const projQuarter = (p: P) => {
-  if (p.quarter) return p.quarter;
   const f = fiscalOfDateStr(p.contractDate);
-  return f ? "Q" + f.quarter : "";
+  if (f) return "Q" + f.quarter;
+  return p.quarter || "";
 };
 const BUCKETS = ["დაკონტრაქტებული", "90%", "80%", "70%", "60%", "50%", "<50%"] as const;
 type Bucket = (typeof BUCKETS)[number];
