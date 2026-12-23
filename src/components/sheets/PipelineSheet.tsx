@@ -8,6 +8,7 @@ import {
 import { LayoutDashboard, Table, Plus, Search, CheckCircle2, TrendingUp, AlertCircle, BarChart2, Activity, Trash2, Save, X, Database, Loader2, Download } from 'lucide-react';
 import { usePipelineProjects } from '@/lib/pipeline';
 import { MultiSelect } from './MultiSelect';
+import { fiscalOfDateStr, fiscalOfDate, fiscalQuarterLabel, monthInFiscalQuarter } from '@/lib/fiscal';
 import { listSalesPlans, PLAN_SCOPE_LABEL, type SalesPlan, type PlanScope } from '@/lib/salesPlans';
 import { usePipelineNorms, PROJECT_SIZES, type PipelineNorms } from '@/lib/pipelineNorms';
 import { exportPipelineDashboardXlsx } from '@/lib/pipeline-export';
@@ -120,22 +121,24 @@ const formatPct = (val: number, total?: number) => {
 // MODAL COMPONENT
 // ============================================================================
 // წლის არჩევანი ფორმაში: გასული წელი … +3 წელი
-const YEAR_OPTIONS = Array.from({ length: 5 }, (_, i) => String(new Date().getFullYear() - 1 + i));
-// პროექტის წელი: ჯერ ველი „წელი", თორემ დაკონტრაქტების თარიღის წელი, თორემ მიმდინარე წელი
+// საოპერაციო წელი იწყება 1 ოქტომბერს (იხ. lib/fiscal.ts): ოქტ 2026 → 2027 Q1
+const CUR_FISCAL_YEAR = fiscalOfDate(new Date()).year;
+const YEAR_OPTIONS = Array.from({ length: 5 }, (_, i) => String(CUR_FISCAL_YEAR - 1 + i));
+// პროექტის (საოპერაციო) წელი: ჯერ ველი „წელი", თორემ დაკონტრაქტების თარიღიდან, თორემ მიმდინარე საოპერაციო წელი
 const projYear = (p: { year?: number | string; contractDate?: string }) => {
   const y = String(p.year ?? '').trim();
   if (/^\d{4}$/.test(y)) return y;
-  return p.contractDate ? p.contractDate.substring(0, 4) : String(new Date().getFullYear());
+  const f = fiscalOfDateStr(p.contractDate);
+  return String(f ? f.year : CUR_FISCAL_YEAR);
 };
 // პერიოდის ველები: კვარტალი — ველი „კვარტალი" (თუ ცარიელია, დაკონტრაქტების თარიღიდან);
 // თვე — დაკონტრაქტების თარიღის თვე (თარიღის გარეშე პროექტი თვის ფილტრში არ ხვდება).
 const projMonth = (p: { contractDate?: string }) => (p.contractDate && /^\d{4}-\d{2}/.test(p.contractDate) ? p.contractDate.substring(5, 7) : '');
 const projQuarter = (p: { quarter?: string; contractDate?: string }) => {
   if (p.quarter) return p.quarter;
-  const m = Number(projMonth(p));
-  return m ? 'Q' + Math.ceil(m / 3) : '';
+  const f = fiscalOfDateStr(p.contractDate);
+  return f ? 'Q' + f.quarter : '';
 };
-const quarterOfMonth = (mm: string) => 'Q' + Math.ceil(Number(mm) / 3);
 const MONTHS = ['იანვარი','თებერვალი','მარტი','აპრილი','მაისი','ივნისი','ივლისი','აგვისტო','სექტემბერი','ოქტომბერი','ნოემბერი','დეკემბერი'];
 // პროექტის წყარო — ბონუსების დასათვლელად: ვინ მოიძია პროექტი.
 const SOURCES = ['საკუთარი მოძიება', 'მენეჯმენტის გადაცემული'];
@@ -224,7 +227,10 @@ function ProjectModal({ isOpen, onClose, onSave, initialData, managerOptions = [
   const setExtra = (i: number, patch: Partial<ExtraItem>) => setExtras(extras.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const set = (key: string, raw: string, type: FieldDef['type']) => {
     const v = type === 'number' || key === 'planShare' || key === 'year' ? (raw === '' ? '' : Number(raw)) : raw;
-    setFormData({ ...formData, [key]: v });
+    const next: any = { ...formData, [key]: v };
+    // დაკონტრაქტების თარიღი → საოპერაციო წელი და კვარტალი ავტომატურად
+    if (key === 'contractDate') { const f = fiscalOfDateStr(raw); if (f) { next.year = f.year; next.quarter = 'Q' + f.quarter; } }
+    setFormData(next);
   };
   const save = () => {
     setTried(true);
@@ -291,6 +297,12 @@ function ProjectModal({ isOpen, onClose, onSave, initialData, managerOptions = [
               );
             })}
           </form>
+          {formData.year && formData.quarter && (
+            <p className="mt-2 text-xs text-slate-500">
+              პერიოდი: <b>{formData.year} {formData.quarter}</b> = {fiscalQuarterLabel(Number(formData.year), Number(String(formData.quarter).slice(1)))}
+              <span className="text-slate-400"> · საოპერაციო წელი იწყება 1 ოქტომბერს</span>
+            </p>
+          )}
 
           {/* დამატებითი პროდუქტები — სხვა მწარმოებლით / ქარხნით */}
           <div className="mt-6 border-t pt-4">
@@ -855,7 +867,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
 export function PipelineSheet() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'dashboard2' | 'forma505'>('dashboard');
   // პერიოდის ფილტრი — მრავლობითი არჩევანი (ცარიელი = ყველა)
-  const CUR_YEAR = String(new Date().getFullYear());
+  const CUR_YEAR = String(CUR_FISCAL_YEAR);
   const [filterYears, setFilterYears] = useState<string[]>([CUR_YEAR]);
   const [filterQuarters, setFilterQuarters] = useState<string[]>([]);
   const [filterMonths, setFilterMonths] = useState<string[]>([]);
@@ -867,6 +879,7 @@ export function PipelineSheet() {
     inYear(p)
     && quarterOk(p) && monthOk(p),
   [inYear, quarterOk, monthOk]);
+  const monthYears = filterYears.length ? filterYears.map(Number) : [CUR_FISCAL_YEAR - 1, CUR_FISCAL_YEAR];
   const qSelAll = filterQuarters.length === 0 ? [1, 2, 3, 4] : filterQuarters.map((q) => Number(q.slice(1)));
   // გეგმის წლები: არჩეული წლები (ცარიელი → მიმდინარე). ერთწლიანი ცხრილებისთვის — ბოლო არჩეული წელი.
   const planYearsSel = filterYears.length ? filterYears.map(Number) : [Number(CUR_YEAR)];
@@ -1016,20 +1029,20 @@ export function PipelineSheet() {
           <MultiSelect width="w-40" selected={filterQuarters} onChange={(qs) => {
             setFilterQuarters(qs);
             // არჩეულ კვარტლებს გარეთ დარჩენილი თვეები იხსნება
-            if (qs.length) setFilterMonths((ms) => ms.filter((m) => qs.includes(quarterOfMonth(m))));
-          }} options={['Q1', 'Q2', 'Q3', 'Q4'].map((q) => ({ value: q, label: q }))} />
+            if (qs.length) setFilterMonths((ms) => ms.filter((m) => qs.some((q) => monthInFiscalQuarter(m, Number(q.slice(1)), monthYears))));
+          }} options={['Q1', 'Q2', 'Q3', 'Q4'].map((q) => ({ value: q, label: filterYears.length === 1 ? `${q} (${fiscalQuarterLabel(Number(filterYears[0]), Number(q.slice(1)))})` : q }))} />
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-500 mb-1 uppercase tracking-wider">თვე (დაკონტრაქტების)</label>
           <MultiSelect width="w-48" selected={filterMonths} onChange={setFilterMonths}
             options={MONTHS.map((name, i) => ({ value: String(i + 1).padStart(2, '0'), label: name }))
-              .filter((o) => filterQuarters.length === 0 || filterQuarters.includes(quarterOfMonth(o.value)))} />
+              .filter((o) => filterQuarters.length === 0 || filterQuarters.some((q) => monthInFiscalQuarter(o.value, Number(q.slice(1)), monthYears)))} />
         </div>
         {(filterYears.join() !== CUR_YEAR || filterQuarters.length > 0 || filterMonths.length > 0) && (
           <button onClick={() => { setFilterYears([CUR_YEAR]); setFilterQuarters([]); setFilterMonths([]); }}
             className="px-3 py-2 text-xs text-blue-600 hover:underline">ფილტრის გასუფთავება</button>
         )}
-        <span className="text-xs text-slate-400 ml-auto">თვის ფილტრი — დაკონტრაქტების თარიღით (თარიღის გარეშე პროექტები არ ჩანს)</span>
+        <span className="text-xs text-slate-400 ml-auto text-right">საოპერაციო წელი იწყება 1 ოქტომბერს (2027 Q1 = ოქტ–დეკ 2026).<br />თვე — დაკონტრაქტების თარიღით (თარიღის გარეშე პროექტები არ ჩანს)</span>
       </div>
 
       {/* DYNAMIC CONTENT AREA */}
@@ -1579,7 +1592,7 @@ export function PipelineSheet() {
                     setIsModalOpen(true);
                     setEditingId(null);
                     // ცარიელი ფორმა — ყველა ველს შემყვანი ავსებს (წელი — მიმდინარე, შეცვლადი)
-                    setFormData({ year: new Date().getFullYear() });
+                    setFormData({ year: CUR_FISCAL_YEAR });
                   }}
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded text-xs flex items-center gap-1 transition-colors shrink-0"
                 >

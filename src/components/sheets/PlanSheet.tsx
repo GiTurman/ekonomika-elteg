@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { fiscalOfDate, fiscalQuarterLabel } from "@/lib/fiscal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -48,8 +49,9 @@ function projectActual(entry: ArchiveEntryFull): Actual | null {
   return {
     overall: eco.report.markupTotal,   // საერთო გეგმა — მარჟა
     kleemann, hitachi,
-    year: d.getFullYear(),
-    quarter: Math.floor(d.getMonth() / 3) + 1,
+    // საოპერაციო წელი/კვარტალი (1 ოქტომბრიდან): ოქტ 2026 → 2027 Q1
+    year: fiscalOfDate(d).year,
+    quarter: fiscalOfDate(d).quarter,
     salesPersonId: p.salesPersonId || "",
   };
 }
@@ -60,7 +62,7 @@ export function PlanSheet() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [plans, setPlans] = useState<SalesPlan[]>([]);
   const [loading, setLoading] = useState(true);
-  const [year, setYear] = useState<number>(new Date().getFullYear());
+  const [year, setYear] = useState<number>(fiscalOfDate(new Date()).year);
 
   const refresh = async () => {
     setLoading(true);
@@ -91,7 +93,7 @@ export function PlanSheet() {
   );
 
   const years = useMemo(() => {
-    const s = new Set<number>([new Date().getFullYear()]);
+    const s = new Set<number>([fiscalOfDate(new Date()).year]);
     actuals.forEach((a) => s.add(a.year));
     plans.forEach((p) => s.add(p.year));
     return Array.from(s).sort((a, b) => b - a);
@@ -165,7 +167,7 @@ export function PlanSheet() {
 }
 
 function PlanBlock({
-  title, salesPersonIds, planOf, actualOf, editable, onSetPlan, singleSalesPersonId,
+  title, salesPersonIds, year, planOf, actualOf, editable, onSetPlan, singleSalesPersonId,
 }: {
   title: string;
   salesPersonIds: string[];
@@ -216,7 +218,7 @@ function PlanBlock({
                     const cumDev = cumAct - cumPlan;
                     return (
                       <TableRow key={q}>
-                        <TableCell>Q{q}</TableCell>
+                        <TableCell>Q{q} <span className="text-xs text-muted-foreground whitespace-nowrap">({fiscalQuarterLabel(year, q)})</span></TableCell>
                         <TableCell className="text-right p-1 w-40">
                           {editable && onSetPlan && singleSalesPersonId ? (
                             <NumberInput value={planOf(singleSalesPersonId, scope, q)}
