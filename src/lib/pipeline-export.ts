@@ -41,7 +41,7 @@ export interface PipelineExportInput {
   brandLabels: string[];  // BRAND_GROUPS
   metricLabel: string;    // „შემოსავალი (მარჟა)" / „კლემანი" / „ჰიტაჩი"
   weighted: boolean;
-  year: number;
+  year: number | string; // პერიოდის ტექსტი
 }
 
 export async function exportPipelineDashboardXlsx(input: PipelineExportInput) {
@@ -53,7 +53,7 @@ export async function exportPipelineDashboardXlsx(input: PipelineExportInput) {
   wb.lastModifiedBy = 'Giorgi Turmanidze "GT"';
   wb.created = new Date();
 
-  const ws = wb.addWorksheet(`პაიპლაინი ${year}`, { views: [{ state: "frozen", ySplit: 6 }] });
+  const ws = wb.addWorksheet(`პაიპლაინი ${String(year).replace(/[\\/?*:\[\]]/g, " ")}`.slice(0, 31), { views: [{ state: "frozen", ySplit: 6 }] });
 
   // სვეტები: წარმომადგენელი | სულ | <ზომები> | — | <ბრენდები> | სრული | პოტენციალი | წლ.გეგმა | სხვაობა | დაფარვა
   const sizeCols = sizeLabels.length;            // 3
@@ -174,7 +174,7 @@ export async function exportPipelineDashboardXlsx(input: PipelineExportInput) {
   ws.getColumn(1).width = 30;
   for (let i = 2; i <= lastCol; i++) ws.getColumn(i).width = 13;
 
-  await saveWorkbook(wb, `პაიპლაინი_${year}`);
+  await saveWorkbook(wb, `პაიპლაინი_${String(year).replace(/[^0-9A-Za-zა-ჰ-]+/g, "_")}`);
 
   function setHead(cell: any, text: string) {
     cell.value = text;
