@@ -12,7 +12,8 @@ import { listArchiveFull, type ArchiveEntryFull } from "@/lib/archive";
 import { listUsers, isSalesRole, type AppUser } from "@/lib/access";
 import { computeEconomics } from "@/lib/econ-calc";
 import { normalizeAppState } from "@/lib/econ-defaults";
-import { MultiSelect } from "./MultiSelect";
+import { PeriodPicker } from "./PeriodPicker";
+import { defaultPeriod, isDefaultPeriod, matchPeriod, planPairs, chartYearOf, periodLabel as periodLabelOf, type PeriodSel } from "@/lib/periodFilter";
 import { fiscalOfDate, fiscalOfDateStr, fiscalQuarterLabel } from "@/lib/fiscal";
 import { PROJECT_STATUS_LABEL, type ProjectStatus } from "@/lib/econ-types";
 
@@ -106,8 +107,7 @@ export function DirectorDashboard() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const curYear = String(fiscalOfDate(new Date()).year); // საოპერაციო წელი (1 ოქტომბრიდან)
   // მრავლობითი არჩევანი; ცარიელი = ყველა
-  const [yearsSel, setYearsSel] = useState<string[]>([curYear]);
-  const [quartersSel, setQuartersSel] = useState<string[]>([]);
+  const [periodSel, setPeriodSel] = useState<PeriodSel>(() => defaultPeriod(Number(curYear)));
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -127,12 +127,11 @@ export function DirectorDashboard() {
   };
   useEffect(() => { load(); }, []);
 
-  const planYears = yearsSel.length ? yearsSel.map(Number) : [Number(curYear)];
-  const yearNum = Math.max(...planYears); // კვარტლების გრაფიკი — ბოლო არჩეული წელი
-  const qSel = quartersSel.length ? quartersSel.map((q) => Number(q.slice(1))) : [1, 2, 3, 4];
-  const inYear = (p: P) => yearsSel.length === 0 || yearsSel.includes(projYear(p));
-  const inPeriod = (p: P) => inYear(p) && (quartersSel.length === 0 || quartersSel.includes(projQuarter(p)));
-  const periodLabel = `${yearsSel.length ? yearsSel.join(", ") : "ყველა წელი"}${quartersSel.length ? " · " + quartersSel.join(", ") : ""}`;
+  const pairs = planPairs(periodSel, Number(curYear));
+  const inPairs = (year: number, quarter: number) => pairs.some((x) => x.year === year && x.quarter === quarter);
+  const yearNum = chartYearOf(periodSel, Number(curYear)); // კვარტლების გრაფიკი — ბოლო არჩეული წელი
+  const inPeriod = (p: P) => matchPeriod(periodSel, { year: Number(projYear(p)), quarter: Number(projQuarter(p).slice(1)) || 0, date: p.contractDate });
+  const periodLabel = periodLabelOf(periodSel);
 
   const years = useMemo(() => {
     const s = new Set<string>([curYear, String(Number(curYear) - 1)]);
@@ -170,7 +169,7 @@ export function DirectorDashboard() {
     const active = period.filter((p) => !isContracted(p) && !isLost(p));
     const factRev = contracted.reduce((a, p) => a + num(p.revenue), 0);
     const factValue = contracted.reduce((a, p) => a + num(p.value), 0);
-    const planTotal = plans.filter((pl) => planYears.includes(pl.year) && qSel.includes(pl.quarter) && pl.scope === "overall").reduce((a, pl) => a + pl.planUsd, 0);
+    const planTotal = plans.filter((pl) => inPairs(pl.year, pl.quarter) && pl.scope === "overall").reduce((a, pl) => a + pl.planUsd, 0);
     const activeValue = active.reduce((a, p) => a + num(p.value), 0);
     const activeRev = active.reduce((a, p) => a + num(p.revenue), 0);
     const weighted = active.reduce((a, p) => a + num(p.revenue) * probOf(p), 0);
@@ -210,7 +209,7 @@ export function DirectorDashboard() {
       const mine = period.filter((p) => managerMatches(p.manager, r.name));
       const c = mine.filter(isContracted);
       const act = mine.filter((p) => !isContracted(p) && !isLost(p));
-      const plan = plans.filter((pl) => planYears.includes(pl.year) && qSel.includes(pl.quarter) && pl.scope === "overall" && pl.salesPersonId === r.id).reduce((a, pl) => a + pl.planUsd, 0);
+      const plan = plans.filter((pl) => inPairs(pl.year, pl.quarter) && pl.scope === "overall" && pl.salesPersonId === r.id).reduce((a, pl) => a + pl.planUsd, 0);
       const fact = c.reduce((a, p) => a + num(p.revenue) * shareOf(p), 0);
       return {
         name: r.name, plan, fact, contractedN: c.length,
@@ -223,7 +222,7 @@ export function DirectorDashboard() {
 
     // განფასებები პერიოდში (შექმნის თარიღით)
     const inPricingPeriod = (x: Pricing) =>
-      { const f = fiscalOfDate(x.date); return (yearsSel.length === 0 || yearsSel.includes(String(f.year))) && (quartersSel.length === 0 || quartersSel.includes("Q" + f.quarter)); }
+      { const f = fiscalOfDate(x.date); const iso = `${x.date.getFullYear()}-${String(x.date.getMonth() + 1).padStart(2, "0")}-${String(x.date.getDate()).padStart(2, "0")}`; return matchPeriod(periodSel, { year: f.year, quarter: f.quarter, date: iso }); }
     const pr = pricings.filter(inPricingPeriod);
     const prA = pr.filter((x) => x.analytics && x.price > 0);
     const prTotal = prA.reduce((a, x) => a + x.price, 0);
@@ -255,7 +254,7 @@ export function DirectorDashboard() {
       byQuarter, byBucket, byBrand, repRows,
       pricingN: pr.length, pricingAN: prA.length, prAvgMargin: prTotal ? prMarkup / prTotal : NaN, prTotal, byStatus, latest: pr.slice(0, 10),
     };
-  }, [projects, plans, users, pricings, yearsSel, quartersSel]);
+  }, [projects, plans, users, pricings, periodSel]);
 
   const execPct = m.planTotal ? m.factRev / m.planTotal : NaN;
 
@@ -271,11 +270,9 @@ export function DirectorDashboard() {
           <h2 className="text-lg font-semibold">შემაჯამებელი დაშბორდი</h2>
           <p className="text-xs text-muted-foreground">გაყიდვები, პაიპლაინი, გეგმის შესრულება და განფასებები — ერთ გვერდზე. პერიოდი: {periodLabel} · საოპერაციო წელი იწყება 1 ოქტომბერს</p>
         </div>
-        <div className="flex items-end gap-2 ml-auto">
-          <label className="grid gap-1"><span className="text-xs text-muted-foreground">წელი</span>
-            <MultiSelect width="w-36" selected={yearsSel} onChange={setYearsSel} options={years.map((y) => ({ value: y, label: y }))} /></label>
-          <label className="grid gap-1"><span className="text-xs text-muted-foreground">კვარტალი</span>
-            <MultiSelect width="w-36" selected={quartersSel} onChange={setQuartersSel} options={["Q1", "Q2", "Q3", "Q4"].map((q) => ({ value: q, label: yearsSel.length === 1 ? `${q} (${fiscalQuarterLabel(Number(yearsSel[0]), Number(q.slice(1)))})` : q }))} /></label>
+        <div className="flex flex-wrap items-end gap-2 ml-auto">
+          <PeriodPicker value={periodSel} onChange={setPeriodSel} fiscalYears={years.map(Number)}
+            showReset={!isDefaultPeriod(periodSel, Number(curYear))} onReset={() => setPeriodSel(defaultPeriod(Number(curYear)))} />
           <Button size="sm" variant="outline" onClick={load}><RefreshCw className="h-4 w-4 mr-1" /> განახლება</Button>
         </div>
       </div>
