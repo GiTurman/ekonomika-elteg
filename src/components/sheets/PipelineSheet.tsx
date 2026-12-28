@@ -10,7 +10,7 @@ import { usePipelineProjects } from '@/lib/pipeline';
 import { MultiSelect } from './MultiSelect';
 import { fiscalOfDateStr, fiscalOfDate, fiscalQuarterLabel } from '@/lib/fiscal';
 import { PeriodPicker } from './PeriodPicker';
-import { defaultPeriod, isDefaultPeriod, matchPeriod, planPairs, chartYearOf, quartersInYear, type PeriodSel } from '@/lib/periodFilter';
+import { defaultPeriod, isDefaultPeriod, matchPeriod, planPairs, chartYearOf, quartersInYear, periodLabel, type PeriodSel } from '@/lib/periodFilter';
 import { listSalesPlans, PLAN_SCOPE_LABEL, type SalesPlan, type PlanScope } from '@/lib/salesPlans';
 import { usePipelineNorms, PROJECT_SIZES, type PipelineNorms } from '@/lib/pipelineNorms';
 import { exportPipelineDashboardXlsx } from '@/lib/pipeline-export';
@@ -391,17 +391,19 @@ const pctCell = (fact: number, plan: number) =>
 
 type RepRef = { id: string; name: string };
 
-function RepPlanTable({ projects, plans, plansError, reps, year, quarters = [1, 2, 3, 4] }: {
-  projects: Project[]; plans: SalesPlan[]; plansError: boolean; reps: RepRef[]; year: number; quarters?: number[];
+function RepPlanTable({ projects, plans, plansError, reps, pairs, periodText }: {
+  projects: Project[]; plans: SalesPlan[]; plansError: boolean; reps: RepRef[];
+  pairs: { year: number; quarter: number }[]; periodText: string; // არჩეული წელი+კვარტლები (სხვადასხვა წლიდანაც)
 }) {
   const [scope, setScope] = useState<PlanScope>('overall');
-  const yearProjects = projects.filter((p) => isContracted(p) && projYear(p) === String(year));
+  const inPairs = (p: Project) => pairs.some((x) => String(x.year) === projYear(p) && 'Q' + x.quarter === projQuarter(p));
+  const yearProjects = projects.filter((p) => isContracted(p) && inPairs(p));
 
-  const planFor = (repIds: string[], qi: number) =>
-    plans.filter((pl) => pl.year === year && pl.quarter === qi && pl.scope === scope && repIds.includes(pl.salesPersonId))
+  const planFor = (repIds: string[], y: number, qi: number) =>
+    plans.filter((pl) => pl.year === y && pl.quarter === qi && pl.scope === scope && repIds.includes(pl.salesPersonId))
       .reduce((a, pl) => a + pl.planUsd, 0);
-  const factFor = (names: string[], q: string) =>
-    yearProjects.filter((p) => projQuarter(p) === q && names.some((n) => managerMatches(p.manager, n)))
+  const factFor = (names: string[], y: number, q: string) =>
+    yearProjects.filter((p) => projYear(p) === String(y) && projQuarter(p) === q && names.some((n) => managerMatches(p.manager, n)))
       .reduce((a, p) => a + factOf(p, scope) * shareOf(p), 0);
 
   const unmatched = yearProjects.filter((p) => !reps.some((r) => managerMatches(p.manager, r.name)));
@@ -417,7 +419,7 @@ function RepPlanTable({ projects, plans, plansError, reps, year, quarters = [1, 
     <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-sm">
       <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-bold text-base text-slate-800 tracking-tight">წარმომადგენლების გეგმა და შესრულება — {year}</h3>
+          <h3 className="font-bold text-base text-slate-800 tracking-tight">წარმომადგენლების გეგმა და შესრულება — {periodText}</h3>
           <p className="text-xs text-slate-500 mt-0.5">
             გეგმა — „გეგმა და შესრულებები" ტაბიდან; ფაქტი — ფორმა 505-ის დაკონტრაქტებული პროექტები
             ({scope === 'overall' ? 'შემოსავალი / მარჟა' : scope === 'kleemann' ? 'სვეტი „კლემანი"' : 'სვეტი „ჰიტაჩი"'}),
@@ -454,12 +456,12 @@ function RepPlanTable({ projects, plans, plansError, reps, year, quarters = [1, 
           <tbody>
             {groups.map((g) => {
               let cPlan = 0, cFact = 0;
-              const rows = QUARTERS.map((q, i) => {
-                const plan = planFor(g.ids, i + 1);
-                const fact = factFor(g.names, q);
+              const rows = pairs.map((pr) => {
+                const plan = planFor(g.ids, pr.year, pr.quarter);
+                const fact = factFor(g.names, pr.year, 'Q' + pr.quarter);
                 cPlan += plan; cFact += fact;
-                return { q, plan, fact, cPlan, cFact, qi: i + 1 };
-              }).filter((r) => quarters.includes(r.qi));
+                return { q: `${pr.year} Q${pr.quarter}`, plan, fact, cPlan, cFact, qi: pr.quarter };
+              });
               const rowCls = g.total ? 'bg-slate-100/70 font-semibold text-slate-900' : 'text-slate-700';
               return (
                 <React.Fragment key={g.key}>
@@ -482,7 +484,7 @@ function RepPlanTable({ projects, plans, plansError, reps, year, quarters = [1, 
                     </tr>
                   ))}
                   <tr className={'border-b-2 border-slate-200 font-bold ' + (g.total ? 'bg-blue-100/60 text-slate-900' : 'bg-slate-50 text-slate-800')}>
-                    <td className="px-3 py-1.5">წელი</td>
+                    <td className="px-3 py-1.5">პერიოდი</td>
                     <td className="px-2 py-1.5 text-right border-l border-slate-200">{usd0(cPlan)}</td>
                     <td className="px-2 py-1.5 text-right font-mono">{usd0(cFact)}</td>
                     <td className="px-2 py-1.5 text-right font-mono">{devCell(cFact - cPlan)}</td>
@@ -632,8 +634,9 @@ const METRIC_LABEL: Record<Metric, string> = {
   hitachi: 'ჰიტაჩი ↔ ჰიტაჩის გეგმა',
 };
 
-function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quarters = [1, 2, 3, 4] }: {
-  projects: Project[]; managers: string[]; planUsers: RepRef[]; plans: SalesPlan[]; year: number; quarters?: number[];
+function RepPipelineDashboard({ projects, managers, planUsers, plans, pairs, periodText }: {
+  projects: Project[]; managers: string[]; planUsers: RepRef[]; plans: SalesPlan[];
+  pairs: { year: number; quarter: number }[]; periodText: string; // არჩეული პერიოდი (წელი+კვარტლები, სხვადასხვა წლიდანაც)
 }) {
   const [selected, setSelected] = useState<Set<ProbBucket>>(new Set(PROB_BUCKETS));
   const [metric, setMetric] = useState<Metric>('overall');
@@ -645,8 +648,8 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
     if (n.has(b)) n.delete(b); else n.add(b);
     setSelected(n);
   };
-  // გეგმა წლიურია — პაიპლაინიდან მხოლოდ არჩეული წლის პროექტები (ველი „წელი")
-  const live = projects.filter((p) => !isLost(p) && projYear(p) === String(year));
+  // პროექტები უკვე გაფილტრულია არჩეული პერიოდით; აქ მხოლოდ წაგებულები გამოირიცხება
+  const live = projects.filter((p) => !isLost(p));
   const inScope = live.filter((p) => selected.has(bucketOf(p)));
   // შედარების თანხა: არჩეული მეტრიკა × გეგმაში გათვალისწინების % × (შეწონვისას) ალბათობა
   const amountOf = (p: Project) => factOf(p, metric) * shareOf(p) * (weighted ? probOf(p) : 1);
@@ -654,7 +657,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
 
   const planOf = (manager: string) => {
     const ids = planUsers.filter((u) => managerMatches(manager, u.name)).map((u) => u.id);
-    return plans.filter((pl) => pl.year === year && quarters.includes(pl.quarter) && pl.scope === metric && ids.includes(pl.salesPersonId))
+    return plans.filter((pl) => pairs.some((x) => x.year === pl.year && x.quarter === pl.quarter) && pl.scope === metric && ids.includes(pl.salesPersonId))
       .reduce((a, pl) => a + pl.planUsd, 0);
   };
 
@@ -691,7 +694,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
       })),
       sizeLabels: [...PROJECT_SIZES], brandLabels: [...BRAND_GROUPS],
       metricLabel: metric === 'overall' ? 'შემოსავალი (მარჟა)' : metric === 'kleemann' ? 'კლემანი' : 'ჰიტაჩი',
-      weighted, year,
+      weighted, year: periodText,
     }).catch((e) => console.error('[pipeline] export failed', e));
   };
 
@@ -704,9 +707,9 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
     <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-slate-100 space-y-3">
         <div>
-          <h3 className="font-bold text-base text-slate-800 tracking-tight">წარმომადგენლების პაიპლაინი — პროექტები, ბრენდები, ალბათობა და გეგმა ({year})</h3>
+          <h3 className="font-bold text-base text-slate-800 tracking-tight">წარმომადგენლების პაიპლაინი — პროექტები, ბრენდები, ალბათობა და გეგმა ({periodText})</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            წაგებული პროექტები არ ითვლება, მხოლოდ არჩეული წლის პროექტები (ველი „წელი"). გეგმასთან შედარება იყენებს „გეგმაში გათვალისწინების %"-ს. ალბათობა — ველი „ალბათობა (%)",
+            წაგებული პროექტები არ ითვლება, მხოლოდ არჩეული პერიოდის პროექტები; გეგმა — არჩეული პერიოდის ყველა კვარტლის ჯამი. გეგმასთან შედარება იყენებს „გეგმაში გათვალისწინების %"-ს. ალბათობა — ველი „ალბათობა (%)",
             ცარიელის შემთხვევაში საბოლოო სტატუსის საფეხური (&lt;50% = 30%).
           </p>
         </div>
@@ -747,7 +750,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
         <div><div className="text-xs text-slate-500">პროექტები</div><div className="text-2xl font-bold text-slate-800">{tot.n}</div></div>
         <div><div className="text-xs text-slate-500">სრული ღირებულება</div><div className="text-2xl font-bold text-slate-800">{usd0(tot.value)}</div></div>
         <div><div className="text-xs text-slate-500">პოტენციალი ({weighted ? 'შეწონილი' : 'სრული'})</div><div className="text-2xl font-bold text-amber-600">{usd0(tot.potential)}</div></div>
-        <div><div className="text-xs text-slate-500">წლიური გეგმა · დაფარვა</div><div className="text-2xl font-bold text-slate-800">{usd0(tot.plan)} <span className="text-base">{cov(tot.potential, tot.plan)}</span></div></div>
+        <div><div className="text-xs text-slate-500">პერიოდის გეგმა · დაფარვა</div><div className="text-2xl font-bold text-slate-800">{usd0(tot.plan)} <span className="text-base">{cov(tot.potential, tot.plan)}</span></div></div>
       </div>
 
       {/* CHART */}
@@ -784,7 +787,7 @@ function RepPipelineDashboard({ projects, managers, planUsers, plans, year, quar
               <th className={th}>—</th>
               {BRAND_GROUPS.map((g, i) => <th key={g} className={th + (i === 0 ? ' border-l border-slate-200' : '')}>{g}</th>)}
               <th className={th + ' border-l border-slate-200 bg-blue-50/60'}>პოტენციალი</th>
-              <th className={th + ' bg-blue-50/60'}>წლიური გეგმა</th>
+              <th className={th + ' bg-blue-50/60'}>პერიოდის გეგმა</th>
               <th className={th + ' bg-blue-50/60'}>სხვაობა</th>
               <th className={th + ' bg-blue-50/60'}>დაფარვა</th>
             </tr>
@@ -1165,7 +1168,7 @@ export function PipelineSheet() {
                   <div className="space-y-6">
                     
                     {/* წარმომადგენლების გეგმა/შესრულება — კვარტალური და ნაზარდი */}
-                    <RepPlanTable projects={dateMode ? projects.filter(inPeriod) : projects} plans={plans} plansError={plansError} reps={planReps} year={planYear} quarters={qSel} />
+                    <RepPlanTable projects={dateMode ? projects.filter(inPeriod) : projects} plans={plans} plansError={plansError} reps={planReps} pairs={pairs} periodText={periodLabel(period)} />
 
                     {/* მუშა პროექტები ზომის მიხედვით */}
                     <WorkingBySizeTable projects={projects.filter(inPeriod)} reps={managerOptions} norms={norms} />
@@ -1324,12 +1327,12 @@ export function PipelineSheet() {
 
             {/* წარმომადგენლების პაიპლაინი — ზომა / ბრენდი / ალბათობა vs გეგმა */}
             <RepPipelineDashboard
-              projects={projects.filter((p) => inPeriod(p) && inChartYear(p))}
+              projects={projects.filter(inPeriod)}
               managers={managerOptions}
               planUsers={planReps}
               plans={plans}
-              year={planYearSel}
-              quarters={qSelAll}
+              pairs={pairs}
+              periodText={periodLabel(period)}
             />
             
             {(() => {
